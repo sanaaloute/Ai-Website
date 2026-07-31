@@ -23,7 +23,18 @@ let GithubService = GithubService_1 = class GithubService {
         const e = (0, env_1.env)();
         return !!(e.githubClientId && e.githubClientSecret);
     }
+    get devStubsAllowed() {
+        const e = (0, env_1.env)();
+        return e.allowDevStubs && e.nodeEnv !== 'production';
+    }
+    assertConfiguredOrStub() {
+        if (!this.devStubsAllowed) {
+            throw new common_1.ServiceUnavailableException('GitHub integration is not configured');
+        }
+    }
     authorizeUrl(state, next) {
+        if (!this.configured)
+            this.assertConfiguredOrStub();
         const e = (0, env_1.env)();
         const params = new URLSearchParams({
             client_id: e.githubClientId,
@@ -37,6 +48,7 @@ let GithubService = GithubService_1 = class GithubService {
     }
     async exchangeCode(code) {
         if (!this.configured) {
+            this.assertConfiguredOrStub();
             return {
                 access_token: `stub-token-${Date.now()}`,
                 refresh_token: `stub-refresh-${Date.now()}`,
@@ -74,6 +86,7 @@ let GithubService = GithubService_1 = class GithubService {
     }
     async refreshAccessToken(refreshToken) {
         if (!this.configured) {
+            this.assertConfiguredOrStub();
             return { access_token: `stub-token-${Date.now()}`, refresh_token: refreshToken };
         }
         const e = (0, env_1.env)();
@@ -124,6 +137,7 @@ let GithubService = GithubService_1 = class GithubService {
     async push(accessToken, repoName, files, refreshToken) {
         const requestId = `req-${Date.now()}`;
         if (!this.configured) {
+            this.assertConfiguredOrStub();
             return {
                 ok: true,
                 repoUrl: `https://github.com/user/${repoName}`,
@@ -185,6 +199,7 @@ let GithubService = GithubService_1 = class GithubService {
         if (!fullName)
             return { ok: false, error: 'Invalid repository URL' };
         if (!this.configured) {
+            this.assertConfiguredOrStub();
             return {
                 ok: true,
                 project: {

@@ -61,6 +61,7 @@ export interface Env {
     adminJwtExpiryMinutes: number;
     adminRegistrationSecret: string;
     tokenEncryptionKey?: string;
+    allowDevStubs: boolean;
     redisUrl: string;
     accessTokenCookieName: string;
     refreshTokenCookieName: string;

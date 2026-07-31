@@ -15,13 +15,14 @@ var SandboxController_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SandboxController = void 0;
 const common_1 = require("@nestjs/common");
-const optional_auth_guard_1 = require("../../common/guards/optional-auth.guard");
 const auth_guard_1 = require("../../common/guards/auth.guard");
+const sandbox_ownership_guard_1 = require("../../common/guards/sandbox-ownership.guard");
 const user_decorator_1 = require("../../common/decorators/user.decorator");
 const e2b_service_1 = require("../../lib/e2b.service");
 const storage_service_1 = require("../../lib/storage.service");
 const idempotency_service_1 = require("../../lib/idempotency.service");
 const entitlements_service_1 = require("../billing/entitlements.service");
+const sandbox_dto_1 = require("./dto/sandbox.dto");
 const WORKDIR = '/home/user/app';
 function sseInit(res) {
     res.setHeader('Content-Type', 'text/event-stream');
@@ -50,23 +51,19 @@ let SandboxController = SandboxController_1 = class SandboxController {
         this.logger = new common_1.Logger(SandboxController_1.name);
     }
     async createAiSandbox(user, body) {
-        if (user?.id) {
-            await this.entitlements.assertSandboxTimeAvailable(user.id);
-        }
+        await this.entitlements.assertSandboxTimeAvailable(user.id);
         return this.idempotency.process(body.idempotencyKey ?? '', async () => {
-            const data = await this.e2b.createSandbox({ skipSetup: body.skipSetup, userId: user?.id });
-            if (user?.id) {
-                const siblings = await this.e2b.listUserSandboxes(user.id);
-                for (const siblingId of siblings) {
-                    if (siblingId === data.sandboxId)
-                        continue;
-                    this.logger.log(`Killing sibling sandbox ${siblingId} of user ${user.id} (new: ${data.sandboxId})`);
-                    try {
-                        await this.e2b.kill(siblingId);
-                    }
-                    catch (e) {
-                        this.logger.warn(`Failed to kill sibling sandbox ${siblingId}: ${e instanceof Error ? e.message : String(e)}`);
-                    }
+            const data = await this.e2b.createSandbox({ skipSetup: body.skipSetup, userId: user.id });
+            const siblings = await this.e2b.listUserSandboxes(user.id);
+            for (const siblingId of siblings) {
+                if (siblingId === data.sandboxId)
+                    continue;
+                this.logger.log(`Killing sibling sandbox ${siblingId} of user ${user.id} (new: ${data.sandboxId})`);
+                try {
+                    await this.e2b.kill(siblingId);
+                }
+                catch (e) {
+                    this.logger.warn(`Failed to kill sibling sandbox ${siblingId}: ${e instanceof Error ? e.message : String(e)}`);
                 }
             }
             return { success: true, ...data };
@@ -150,9 +147,6 @@ let SandboxController = SandboxController_1 = class SandboxController {
         return { success: ok, message: ok ? 'Preview server restarted' : 'Failed to restart preview' };
     }
     async runCommand(body) {
-        if (!body.sandboxId || !body.command) {
-            throw new common_1.HttpException({ success: false, error: 'sandboxId and command required' }, common_1.HttpStatus.BAD_REQUEST);
-        }
         const result = await this.e2b.runCommand(body.sandboxId, body.command);
         return {
             success: result.exitCode === 0,
@@ -170,16 +164,10 @@ let SandboxController = SandboxController_1 = class SandboxController {
         return { success: true, path: filePath, content };
     }
     async writeSandboxFile(body) {
-        if (!body.sandboxId || !body.path || body.content === undefined) {
-            throw new common_1.HttpException({ success: false, error: 'sandboxId, path, and content required' }, common_1.HttpStatus.BAD_REQUEST);
-        }
         const ok = await this.e2b.writeFile(body.sandboxId, body.path, body.content);
         return { success: ok, path: body.path };
     }
     async renameSandboxFile(body) {
-        if (!body.sandboxId || !body.path || !body.newPath) {
-            throw new common_1.HttpException({ success: false, error: 'sandboxId, path, and newPath required' }, common_1.HttpStatus.BAD_REQUEST);
-        }
         const ok = await this.e2b.renameFile(body.sandboxId, body.path, body.newPath);
         return { success: ok, oldPath: body.path, newPath: body.newPath };
     }
@@ -191,8 +179,6 @@ let SandboxController = SandboxController_1 = class SandboxController {
         return { success: ok, path: filePath };
     }
     async installPackages(body, res) {
-        if (!body.sandboxId)
-            throw new common_1.HttpException({ success: false, error: 'sandboxId required' }, common_1.HttpStatus.BAD_REQUEST);
         const packages = body.packages ?? [];
         sseInit(res);
         res.req.on('close', () => {
@@ -384,7 +370,7 @@ let SandboxController = SandboxController_1 = class SandboxController {
 exports.SandboxController = SandboxController;
 __decorate([
     (0, common_1.Post)('create-ai-sandbox-v2'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -393,7 +379,7 @@ __decorate([
 ], SandboxController.prototype, "createAiSandbox", null);
 __decorate([
     (0, common_1.Post)('kill-sandbox'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -401,7 +387,7 @@ __decorate([
 ], SandboxController.prototype, "killSandbox", null);
 __decorate([
     (0, common_1.Post)('sandbox-renew'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -409,7 +395,7 @@ __decorate([
 ], SandboxController.prototype, "sandboxRenew", null);
 __decorate([
     (0, common_1.Get)('sandbox-status'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -417,7 +403,7 @@ __decorate([
 ], SandboxController.prototype, "sandboxStatus", null);
 __decorate([
     (0, common_1.Get)('sandbox-logs'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -425,7 +411,7 @@ __decorate([
 ], SandboxController.prototype, "sandboxLogs", null);
 __decorate([
     (0, common_1.Get)('sandbox-snapshot'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Query)('projectId')),
     __param(2, (0, common_1.Query)('sandboxId')),
@@ -435,7 +421,7 @@ __decorate([
 ], SandboxController.prototype, "getSandboxSnapshot", null);
 __decorate([
     (0, common_1.Post)('sandbox-snapshot'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -444,7 +430,7 @@ __decorate([
 ], SandboxController.prototype, "saveSandboxSnapshot", null);
 __decorate([
     (0, common_1.Post)('restart-preview'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -452,15 +438,15 @@ __decorate([
 ], SandboxController.prototype, "restartPreview", null);
 __decorate([
     (0, common_1.Post)('run-command-v2'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [sandbox_dto_1.RunCommandDto]),
     __metadata("design:returntype", Promise)
 ], SandboxController.prototype, "runCommand", null);
 __decorate([
     (0, common_1.Get)('sandbox-file'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __param(1, (0, common_1.Query)('path')),
     __metadata("design:type", Function),
@@ -469,23 +455,23 @@ __decorate([
 ], SandboxController.prototype, "getSandboxFile", null);
 __decorate([
     (0, common_1.Post)('sandbox-file'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [sandbox_dto_1.WriteSandboxFileDto]),
     __metadata("design:returntype", Promise)
 ], SandboxController.prototype, "writeSandboxFile", null);
 __decorate([
     (0, common_1.Patch)('sandbox-file'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [sandbox_dto_1.RenameSandboxFileDto]),
     __metadata("design:returntype", Promise)
 ], SandboxController.prototype, "renameSandboxFile", null);
 __decorate([
     (0, common_1.Delete)('sandbox-file'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __param(1, (0, common_1.Query)('path')),
     __metadata("design:type", Function),
@@ -494,16 +480,16 @@ __decorate([
 ], SandboxController.prototype, "deleteSandboxFile", null);
 __decorate([
     (0, common_1.Post)('install-packages-v2'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __param(1, (0, common_1.Res)({ passthrough: false })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:paramtypes", [sandbox_dto_1.InstallPackagesDto, Object]),
     __metadata("design:returntype", Promise)
 ], SandboxController.prototype, "installPackages", null);
 __decorate([
     (0, common_1.Get)('get-sandbox-files'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __param(1, (0, common_1.Query)('maxFiles')),
     __metadata("design:type", Function),
@@ -512,7 +498,7 @@ __decorate([
 ], SandboxController.prototype, "getSandboxFiles", null);
 __decorate([
     (0, common_1.Get)('get-sandbox-files-binary'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -520,7 +506,7 @@ __decorate([
 ], SandboxController.prototype, "getSandboxFilesBinary", null);
 __decorate([
     (0, common_1.Get)('get-sandbox-pocketbase-info'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -528,7 +514,7 @@ __decorate([
 ], SandboxController.prototype, "getSandboxPocketbaseInfo", null);
 __decorate([
     (0, common_1.Post)('preview-health'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -536,7 +522,7 @@ __decorate([
 ], SandboxController.prototype, "previewHealth", null);
 __decorate([
     (0, common_1.Get)('monitor-preview-logs'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [String]),
@@ -557,7 +543,7 @@ __decorate([
 ], SandboxController.prototype, "checkPreviewErrors", null);
 __decorate([
     (0, common_1.Post)('preview-inline-text'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),
@@ -565,7 +551,7 @@ __decorate([
 ], SandboxController.prototype, "previewInlineText", null);
 __decorate([
     (0, common_1.Get)('get-sandbox-file'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Query)('sandboxId')),
     __param(1, (0, common_1.Query)('path')),
     __metadata("design:type", Function),
@@ -574,7 +560,7 @@ __decorate([
 ], SandboxController.prototype, "getSandboxFileLegacy", null);
 __decorate([
     (0, common_1.Post)('sandbox-snapshot/restore'),
-    (0, common_1.UseGuards)(optional_auth_guard_1.OptionalAuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),

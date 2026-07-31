@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { SupabaseService } from '@/lib/supabase.service';
 import { SandboxStateService } from '@/lib/sandbox-state.service';
 import { E2BService } from '@/lib/e2b.service';
-import { AgentJobService } from '@/modules/job-queue/agent-job.service';
+import { PrismaService } from '@/lib/prisma.service';
+import { AgentJobService, AgentJobData } from '@/modules/job-queue/agent-job.service';
 
 export interface GenerationsQuery {
   page?: number;
@@ -36,6 +38,7 @@ export class AdminAgentService {
     private readonly agentJobService: AgentJobService,
     private readonly sandboxState: SandboxStateService,
     private readonly e2b: E2BService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async getGenerations(query: GenerationsQuery) {
@@ -152,6 +155,53 @@ export class AdminAgentService {
 
   async getQueueMetrics() {
     return this.agentJobService.getQueueMetrics();
+  }
+
+  /**
+   * Lists dead-lettered agent jobs (attempts exhausted), newest first.
+   */
+  async getDeadJobs(query: { limit?: number; offset?: number }) {
+    const rawLimit = query.limit ?? 20;
+    const rawOffset = query.offset ?? 0;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 20;
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+
+    const [rows, total] = await Promise.all([
+      this.prisma.agent_dead_jobs.findMany({
+        orderBy: { failed_at: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      this.prisma.agent_dead_jobs.count(),
+    ]);
+
+    return {
+      data: rows,
+      total,
+      limit,
+      offset,
+    };
+  }
+
+  /**
+   * Re-enqueues a dead-lettered job's payload into the agent-jobs queue under a
+   * NEW BullMQ job id (the old one is kept in the payload's session data), and
+   * stamps requeued_at on the dead-job row.
+   */
+  async requeueDeadJob(id: string) {
+    const dead = await this.prisma.agent_dead_jobs.findUnique({ where: { id } });
+    if (!dead) {
+      throw new NotFoundException('Dead job not found');
+    }
+
+    const job = await this.agentJobService.enqueue(dead.payload as unknown as AgentJobData, randomUUID());
+    await this.prisma.agent_dead_jobs.update({
+      where: { id },
+      data: { requeued_at: new Date() },
+    });
+
+    this.logger.log(`Requeued dead job ${dead.job_id} as job ${job.id}`);
+    return { success: true, jobId: job.id };
   }
 
   async getSandboxInventory() {

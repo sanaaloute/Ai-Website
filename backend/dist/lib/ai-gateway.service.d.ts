@@ -1,19 +1,30 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { SearchPlan, FilePlanEntry, PromptContent } from "../types";
 import { ToolDefinition, ToolCall } from "../modules/agent/tools/tool-definitions";
 import type { ToolExecutionResult } from "../modules/agent/tools/tool-executor";
 import { AiKeyInput, ProviderId } from "./llm-providers";
+import { RedisService } from "./redis.service";
+export interface LlmUsageScope {
+    jobId?: string;
+    threadId?: string;
+    pending: Promise<void>[];
+}
+export declare const llmUsageScope: AsyncLocalStorage<LlmUsageScope>;
 export interface GenerationOptions {
     temperature?: number;
     maxTokens?: number;
     label?: string;
 }
 export declare class AiGatewayService {
+    private readonly redis;
     private readonly logger;
     private static readonly NON_STREAMING_LLM_TIMEOUT_MS;
     private static readonly VALIDATION_LLM_TIMEOUT_MS;
+    constructor(redis: RedisService);
     private sleep;
     private createAbortSignal;
     private logUsage;
+    private accumulateUsage;
     private createStreamWatchdog;
     private normalizeCandidates;
     chat(prompt: PromptContent, model: string | string[], apiKey?: AiKeyInput): AsyncGenerator<Record<string, unknown>>;

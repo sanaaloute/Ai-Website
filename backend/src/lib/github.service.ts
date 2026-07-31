@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { env } from '@/config/env';
 
 const GITHUB_API = 'https://api.github.com';
@@ -67,7 +67,21 @@ export class GithubService {
     return !!(e.githubClientId && e.githubClientSecret);
   }
 
+  /** Dev-only escape hatch: ALLOW_DEV_STUBS=true outside production. */
+  private get devStubsAllowed(): boolean {
+    const e = env();
+    return e.allowDevStubs && e.nodeEnv !== 'production';
+  }
+
+  /** Throws 503 when GitHub OAuth is unconfigured and dev stubs are off. */
+  private assertConfiguredOrStub(): void {
+    if (!this.devStubsAllowed) {
+      throw new ServiceUnavailableException('GitHub integration is not configured');
+    }
+  }
+
   authorizeUrl(state: string, next?: string): string {
+    if (!this.configured) this.assertConfiguredOrStub();
     const e = env();
     const params = new URLSearchParams({
       client_id: e.githubClientId,
@@ -81,6 +95,7 @@ export class GithubService {
 
   async exchangeCode(code: string): Promise<TokenPair | null> {
     if (!this.configured) {
+      this.assertConfiguredOrStub();
       return {
         access_token: `stub-token-${Date.now()}`,
         refresh_token: `stub-refresh-${Date.now()}`,
@@ -118,6 +133,7 @@ export class GithubService {
 
   async refreshAccessToken(refreshToken: string): Promise<TokenPair | null> {
     if (!this.configured) {
+      this.assertConfiguredOrStub();
       return { access_token: `stub-token-${Date.now()}`, refresh_token: refreshToken };
     }
     const e = env();
@@ -177,6 +193,7 @@ export class GithubService {
     const requestId = `req-${Date.now()}`;
 
     if (!this.configured) {
+      this.assertConfiguredOrStub();
       return {
         ok: true,
         repoUrl: `https://github.com/user/${repoName}`,
@@ -256,6 +273,7 @@ export class GithubService {
     if (!fullName) return { ok: false, error: 'Invalid repository URL' };
 
     if (!this.configured) {
+      this.assertConfiguredOrStub();
       return {
         ok: true,
         project: {

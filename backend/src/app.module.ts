@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 
 import { CoreModule } from './lib/core.module';
+import { GlobalRateLimitGuard } from './common/guards/global-rate-limit.guard';
 
 import { AgentModule } from './modules/agent/agent.module';
 import { SandboxModule } from './modules/sandbox/sandbox.module';
@@ -39,6 +41,10 @@ import { TemplatesModule } from './modules/templates/templates.module';
     PocketbaseModule,
     JobQueueModule,
     TemplatesModule,
+  ],
+  providers: [
+    // Global per-IP rate limiting (Redis fixed window; skips /health|/live|/ready).
+    { provide: APP_GUARD, useClass: GlobalRateLimitGuard },
   ],
 })
 export class AppModule {}

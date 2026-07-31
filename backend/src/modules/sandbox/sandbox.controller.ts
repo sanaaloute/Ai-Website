@@ -13,8 +13,8 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { OptionalAuthGuard } from '@/common/guards/optional-auth.guard';
 import { AuthGuard } from '@/common/guards/auth.guard';
+import { SandboxOwnershipGuard } from '@/common/guards/sandbox-ownership.guard';
 import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User } from '@/types';
 import {
@@ -26,6 +26,12 @@ import {
 import { StorageService } from '@/lib/storage.service';
 import { IdempotencyService } from '@/lib/idempotency.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
+import {
+  InstallPackagesDto,
+  RenameSandboxFileDto,
+  RunCommandDto,
+  WriteSandboxFileDto,
+} from './dto/sandbox.dto';
 
 const WORKDIR = '/home/user/app';
 
@@ -61,32 +67,28 @@ export class SandboxController {
   ) {}
 
   @Post('create-ai-sandbox-v2')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard)
   async createAiSandbox(
-    @CurrentUser() user: User | undefined,
+    @CurrentUser() user: User,
     @Body() body: { projectName?: string; skipSetup?: boolean; idempotencyKey?: string },
   ) {
     // Authenticated users are subject to their plan's monthly sandbox hours.
-    if (user?.id) {
-      await this.entitlements.assertSandboxTimeAvailable(user.id);
-    }
+    await this.entitlements.assertSandboxTimeAvailable(user.id);
     return this.idempotency.process(
       body.idempotencyKey ?? '',
       async () => {
-        const data = await this.e2b.createSandbox({ skipSetup: body.skipSetup, userId: user?.id });
+        const data = await this.e2b.createSandbox({ skipSetup: body.skipSetup, userId: user.id });
         // One live sandbox per session: retire the user's other sandboxes —
         // the newest creation wins. Previously every creation accumulated
         // another perpetually-renewed sandbox.
-        if (user?.id) {
-          const siblings = await this.e2b.listUserSandboxes(user.id);
-          for (const siblingId of siblings) {
-            if (siblingId === data.sandboxId) continue;
-            this.logger.log(`Killing sibling sandbox ${siblingId} of user ${user.id} (new: ${data.sandboxId})`);
-            try {
-              await this.e2b.kill(siblingId);
-            } catch (e) {
-              this.logger.warn(`Failed to kill sibling sandbox ${siblingId}: ${e instanceof Error ? e.message : String(e)}`);
-            }
+        const siblings = await this.e2b.listUserSandboxes(user.id);
+        for (const siblingId of siblings) {
+          if (siblingId === data.sandboxId) continue;
+          this.logger.log(`Killing sibling sandbox ${siblingId} of user ${user.id} (new: ${data.sandboxId})`);
+          try {
+            await this.e2b.kill(siblingId);
+          } catch (e) {
+            this.logger.warn(`Failed to kill sibling sandbox ${siblingId}: ${e instanceof Error ? e.message : String(e)}`);
           }
         }
         return { success: true, ...data };
@@ -96,7 +98,7 @@ export class SandboxController {
   }
 
   @Post('kill-sandbox')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async killSandbox(@Body() body: { sandboxId?: string }) {
     if (!body.sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const killed = await this.e2b.kill(body.sandboxId);
@@ -104,7 +106,7 @@ export class SandboxController {
   }
 
   @Post('sandbox-renew')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async sandboxRenew(@Body() body: { sandboxId?: string }) {
     if (!body.sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
 
@@ -131,7 +133,7 @@ export class SandboxController {
   }
 
   @Get('sandbox-status')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async sandboxStatus(@Query('sandboxId') sandboxId: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     try {
@@ -153,7 +155,7 @@ export class SandboxController {
   }
 
   @Get('sandbox-logs')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async sandboxLogs(@Query('sandboxId') sandboxId: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const cmd = await this.e2b.runCommand(sandboxId, `tail -n 50 /tmp/vite.log 2>/dev/null || echo "No logs yet"`);
@@ -161,7 +163,7 @@ export class SandboxController {
   }
 
   @Get('sandbox-snapshot')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxSnapshot(
     @CurrentUser() user: User,
     @Query('projectId') projectId: string,
@@ -176,7 +178,7 @@ export class SandboxController {
   }
 
   @Post('sandbox-snapshot')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async saveSandboxSnapshot(@CurrentUser() user: User, @Body() body: Record<string, unknown>) {
     const projectId = body.projectId as string;
     if (!projectId) throw new HttpException({ success: false, error: 'projectId required' }, HttpStatus.BAD_REQUEST);
@@ -185,7 +187,7 @@ export class SandboxController {
   }
 
   @Post('restart-preview')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async restartPreview(@Body() body: { sandboxId?: string }) {
     if (!body.sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const ok = await this.e2b.restartPreview(body.sandboxId);
@@ -193,11 +195,8 @@ export class SandboxController {
   }
 
   @Post('run-command-v2')
-  @UseGuards(OptionalAuthGuard)
-  async runCommand(@Body() body: { sandboxId?: string; command?: string }) {
-    if (!body.sandboxId || !body.command) {
-      throw new HttpException({ success: false, error: 'sandboxId and command required' }, HttpStatus.BAD_REQUEST);
-    }
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
+  async runCommand(@Body() body: RunCommandDto) {
     const result = await this.e2b.runCommand(body.sandboxId, body.command);
     return {
       success: result.exitCode === 0,
@@ -209,7 +208,7 @@ export class SandboxController {
   }
 
   @Get('sandbox-file')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxFile(@Query('sandboxId') sandboxId: string, @Query('path') filePath: string) {
     if (!sandboxId || !filePath) {
       throw new HttpException({ success: false, error: 'sandboxId and path required' }, HttpStatus.BAD_REQUEST);
@@ -219,33 +218,21 @@ export class SandboxController {
   }
 
   @Post('sandbox-file')
-  @UseGuards(OptionalAuthGuard)
-  async writeSandboxFile(@Body() body: { sandboxId?: string; path?: string; content?: string }) {
-    if (!body.sandboxId || !body.path || body.content === undefined) {
-      throw new HttpException(
-        { success: false, error: 'sandboxId, path, and content required' },
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
+  async writeSandboxFile(@Body() body: WriteSandboxFileDto) {
     const ok = await this.e2b.writeFile(body.sandboxId, body.path, body.content);
     return { success: ok, path: body.path };
   }
 
   @Patch('sandbox-file')
-  @UseGuards(OptionalAuthGuard)
-  async renameSandboxFile(@Body() body: { sandboxId?: string; path?: string; newPath?: string }) {
-    if (!body.sandboxId || !body.path || !body.newPath) {
-      throw new HttpException(
-        { success: false, error: 'sandboxId, path, and newPath required' },
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
+  async renameSandboxFile(@Body() body: RenameSandboxFileDto) {
     const ok = await this.e2b.renameFile(body.sandboxId, body.path, body.newPath);
     return { success: ok, oldPath: body.path, newPath: body.newPath };
   }
 
   @Delete('sandbox-file')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async deleteSandboxFile(@Query('sandboxId') sandboxId: string, @Query('path') filePath: string) {
     if (!sandboxId || !filePath) {
       throw new HttpException({ success: false, error: 'sandboxId and path required' }, HttpStatus.BAD_REQUEST);
@@ -255,9 +242,8 @@ export class SandboxController {
   }
 
   @Post('install-packages-v2')
-  @UseGuards(OptionalAuthGuard)
-  async installPackages(@Body() body: { sandboxId?: string; packages?: string[] }, @Res({ passthrough: false }) res: Response) {
-    if (!body.sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
+  async installPackages(@Body() body: InstallPackagesDto, @Res({ passthrough: false }) res: Response) {
     const packages = body.packages ?? [];
 
     sseInit(res);
@@ -349,7 +335,7 @@ export class SandboxController {
   }
 
   @Get('get-sandbox-files')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxFiles(@Query('sandboxId') sandboxId: string, @Query('maxFiles') maxFiles?: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const parsedMax = maxFiles === undefined ? undefined : maxFiles === 'null' ? null : parseInt(maxFiles, 10);
@@ -358,7 +344,7 @@ export class SandboxController {
   }
 
   @Get('get-sandbox-files-binary')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxFilesBinary(@Query('sandboxId') sandboxId: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const data = await this.e2b.readFiles(sandboxId);
@@ -370,7 +356,7 @@ export class SandboxController {
   }
 
   @Get('get-sandbox-pocketbase-info')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxPocketbaseInfo(@Query('sandboxId') sandboxId: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const info = await this.e2b.getPocketbaseInfo(sandboxId);
@@ -393,7 +379,7 @@ export class SandboxController {
   }
 
   @Post('preview-health')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async previewHealth(@Body() body: { sandboxId?: string; previewUrl?: string; timeoutMs?: number }) {
     if (!body.sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const previewUrl = body.previewUrl ?? (await this.e2b.getPreviewUrl(body.sandboxId));
@@ -411,7 +397,7 @@ export class SandboxController {
   }
 
   @Get('monitor-preview-logs')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async monitorPreviewLogs(@Query('sandboxId') sandboxId: string) {
     if (!sandboxId) throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);
     const cmd = await this.e2b.runCommand(sandboxId, 'cat /tmp/next.log /tmp/vite.log 2>/dev/null || echo ""');
@@ -441,7 +427,7 @@ export class SandboxController {
   }
 
   @Post('preview-inline-text')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async previewInlineText(
     @Body() body: { sandboxId?: string; relativePath?: string; lineNumber?: number; oldText?: string; newText?: string },
   ) {
@@ -458,7 +444,7 @@ export class SandboxController {
   }
 
   @Get('get-sandbox-file')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async getSandboxFileLegacy(@Query('sandboxId') sandboxId: string, @Query('path') path: string) {
     if (!sandboxId || !path) {
       throw new HttpException({ success: false, error: 'sandboxId and path required' }, HttpStatus.BAD_REQUEST);
@@ -471,7 +457,7 @@ export class SandboxController {
   }
 
   @Post('sandbox-snapshot/restore')
-  @UseGuards(OptionalAuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async restoreSandboxSnapshot(
     @Body() body: { sandboxId?: string; snapshotId?: string },
   ) {

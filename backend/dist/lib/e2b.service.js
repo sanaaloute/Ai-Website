@@ -242,6 +242,9 @@ let E2BService = E2BService_1 = class E2BService {
         }
         await this.state.setSandboxInfo(sandbox.sandboxId, { createdAt, endAt, userId: opts?.userId });
         await this.state.touchSandbox(sandbox.sandboxId);
+        if (opts?.userId) {
+            await this.state.setSandboxOwner(sandbox.sandboxId, opts.userId);
+        }
         return {
             sandboxId: sandbox.sandboxId,
             url: this.previewUrl(sandbox),
@@ -298,6 +301,9 @@ let E2BService = E2BService_1 = class E2BService {
             const existing = await this.state.getSandboxInfo(currentId);
             await this.state.setSandboxInfo(currentId, { ...existing, createdAt, endAt });
             await this.state.touchSandbox(currentId);
+            if (existing?.userId) {
+                await this.state.setSandboxOwner(currentId, existing.userId);
+            }
             return {
                 sandboxId: currentId,
                 url: this.previewUrl(sandbox),
@@ -343,12 +349,33 @@ let E2BService = E2BService_1 = class E2BService {
     async listUserSandboxes(userId) {
         return this.state.listUserSandboxes(userId);
     }
+    async getSandboxOwner(sandboxId) {
+        const currentId = await this.getCurrentSandboxId(sandboxId);
+        const owner = await this.state.getSandboxOwner(currentId);
+        if (owner)
+            return owner;
+        if (currentId !== sandboxId) {
+            return this.state.getSandboxOwner(sandboxId);
+        }
+        return null;
+    }
+    async assertSandboxOwnership(sandboxId, userId) {
+        const owner = await this.getSandboxOwner(sandboxId);
+        if (owner && owner !== userId) {
+            throw new common_1.ForbiddenException({ success: false, error: 'You do not have access to this sandbox' });
+        }
+    }
+    async hasLocalSandbox(sandboxId) {
+        const currentId = await this.getCurrentSandboxId(sandboxId);
+        return this.sandboxes.has(currentId);
+    }
     async kill(sandboxId) {
         if (!this.configured) {
             throw new E2BNotConfiguredError();
         }
         const currentId = await this.getCurrentSandboxId(sandboxId);
         await this.finalizeSegment(currentId);
+        await this.state.deleteSandboxOwner(currentId);
         try {
             const sandbox = this.sandboxes.get(currentId) ??
                 (await e2b_1.Sandbox.connect(currentId, {
@@ -552,6 +579,7 @@ let E2BService = E2BService_1 = class E2BService {
             this.logger.error(`Sandbox renewal failed for ${currentId}: ${message}`);
             const killed = await this.killSandboxDirect(newSandbox.sandboxId);
             if (killed) {
+                await this.state.deleteSandboxOwner(newSandbox.sandboxId);
                 await this.state.clearSandboxState(newSandbox.sandboxId);
             }
             else {

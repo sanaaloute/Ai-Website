@@ -39,6 +39,9 @@ export declare class E2BService {
     private finalizeSegment;
     getSandboxLastSeen(sandboxId: string): Promise<number | null>;
     listUserSandboxes(userId: string): Promise<string[]>;
+    getSandboxOwner(sandboxId: string): Promise<string | null>;
+    assertSandboxOwnership(sandboxId: string, userId: string): Promise<void>;
+    hasLocalSandbox(sandboxId: string): Promise<boolean>;
     kill(sandboxId: string): Promise<boolean>;
     getSandboxInfos(): Promise<Array<{
         sandboxId: string;

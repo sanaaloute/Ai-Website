@@ -11,6 +11,13 @@
 # other sites on this nginx are never touched).
 name: ai-website
 
+# Shared log rotation: keep at most 3 x 10MB of json-file logs per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   redis:
     image: redis:7-alpine
@@ -24,6 +31,7 @@ services:
       timeout: 5s
       retries: 3
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - internal
 
@@ -60,6 +68,7 @@ services:
       retries: 5
       start_period: 60s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - internal
 
@@ -82,7 +91,20 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # Next.js standalone images (node:24-slim) ship neither wget nor curl,
+      # but Node 24 has global fetch.
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://localhost:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - internal
 
@@ -102,7 +124,19 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # Container listens on 3000 (host-side 3001 is only the published port).
+      test:
+        - "CMD"
+        - "node"
+        - "-e"
+        - "fetch('http://localhost:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     restart: unless-stopped
+    logging: *default-logging
     networks:
       - internal
 

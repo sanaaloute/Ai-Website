@@ -21,6 +21,13 @@ export interface PocketbaseInfo {
 }
 
 /**
+ * TTL for `sandbox:owner:{sandboxId}` ownership entries. Sandboxes live 1
+ * hour and every renewal creates a fresh sandbox (and entry), so 2 hours is
+ * ample headroom while still letting orphaned keys expire on their own.
+ */
+const SANDBOX_OWNER_TTL_SECONDS = 2 * 60 * 60;
+
+/**
  * Stores all sandbox metadata in Redis so the backend can be horizontally
  * scaled. Live E2B `Sandbox` objects remain in a local LRU cache inside
  * E2BService because they are not serializable, but all lifecycle, chain,
@@ -92,6 +99,29 @@ export class SandboxStateService {
 
   async removeUserSandbox(userId: string, sandboxId: string): Promise<void> {
     await this.redisClient.srem(this.key('user', userId, 'sandboxes'), sandboxId);
+  }
+
+  // ── Ownership registry (sandbox access control) ─────────────────────────
+
+  /**
+   * Record the owner of a sandbox (`sandbox:owner:{sandboxId}`) and index it
+   * in the per-user set. Written on creation and refreshed on attach/renew.
+   */
+  async setSandboxOwner(sandboxId: string, userId: string): Promise<void> {
+    await this.redisClient.setex(this.key('owner', sandboxId), SANDBOX_OWNER_TTL_SECONDS, userId);
+    await this.addUserSandbox(userId, sandboxId);
+  }
+
+  async getSandboxOwner(sandboxId: string): Promise<string | null> {
+    return this.redisClient.get(this.key('owner', sandboxId));
+  }
+
+  async deleteSandboxOwner(sandboxId: string): Promise<void> {
+    const owner = await this.getSandboxOwner(sandboxId);
+    if (owner) {
+      await this.removeUserSandbox(owner, sandboxId);
+    }
+    await this.redisClient.del(this.key('owner', sandboxId));
   }
 
   async getSandboxInfo(sandboxId: string): Promise<SandboxInfo | null> {

@@ -95,4 +95,4 @@ certbot/www/
 .playwright-mcp/
 
 # NestJS build output
-backend-nestjs/dist/
+backend/dist/

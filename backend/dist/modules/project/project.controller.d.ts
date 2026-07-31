@@ -41,7 +41,7 @@ export declare class ProjectController {
         zipPath: string;
         zipUploaded: boolean;
         dbSynced: boolean;
-        warnings: never[];
+        warnings: string[];
     }>;
     private doSaveProject;
     openProject(user: User, body: {

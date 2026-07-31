@@ -14,13 +14,19 @@ Before using the admin API, run `admin_setup.sql` in your Supabase SQL editor. I
 
 The admin dashboard uses its own local JWT-based authentication (the `admin_users` table). All routes under `/api/admin` **except** the `/api/admin/auth/*` routes require a valid admin access token.
 
-Include the token in the `Authorization` header:
+The token is delivered as an `httpOnly` cookie named `lc_admin_token` (configurable via `ADMIN_TOKEN_COOKIE_NAME`). `POST /api/admin/auth/login` sets the cookie on success; the browser then sends it automatically, so admin frontend requests must use `credentials: 'include'`. The token expires after 24 hours by default (configurable via `ADMIN_JWT_EXPIRY_MINUTES`).
+
+To log out, call `POST /api/admin/auth/logout`, which clears the cookie and returns:
+
+```json
+{ "success": true }
+```
+
+For non-browser clients, the backend also accepts the token in the `Authorization` header as a fallback:
 
 ```
 Authorization: Bearer <admin_access_token>
 ```
-
-Tokens are obtained from `POST /api/admin/auth/login` or `POST /api/admin/auth/register` and expire after 24 hours by default (configurable via `ADMIN_JWT_EXPIRY_MINUTES`).
 
 Unauthenticated or non-admin requests receive `401 Unauthorized`.
 

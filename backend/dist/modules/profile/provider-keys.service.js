@@ -14,11 +14,14 @@ exports.ProviderKeysService = void 0;
 const common_1 = require("@nestjs/common");
 const supabase_service_1 = require("../../lib/supabase.service");
 const ai_gateway_service_1 = require("../../lib/ai-gateway.service");
+const encryption_service_1 = require("../../lib/encryption.service");
 const llm_providers_1 = require("../../lib/llm-providers");
+const ENC_PREFIX = 'enc:v1:';
 let ProviderKeysService = ProviderKeysService_1 = class ProviderKeysService {
-    constructor(supabase, ai) {
+    constructor(supabase, ai, encryption) {
         this.supabase = supabase;
         this.ai = ai;
+        this.encryption = encryption;
         this.logger = new common_1.Logger(ProviderKeysService_1.name);
     }
     async fetchRows(userId) {
@@ -28,7 +31,39 @@ let ProviderKeysService = ProviderKeysService_1 = class ProviderKeysService {
             .eq('user_id', userId);
         if (error)
             throw new Error(error.message);
-        return (data ?? []).filter((r) => (0, llm_providers_1.isProviderId)(r.provider));
+        const rows = (data ?? []).filter((r) => (0, llm_providers_1.isProviderId)(r.provider));
+        const out = [];
+        for (const row of rows) {
+            const plain = await this.unwrapKey(userId, row);
+            if (plain !== null)
+                out.push({ provider: row.provider, api_key: plain });
+        }
+        return out;
+    }
+    async unwrapKey(userId, row) {
+        if (!row.api_key.startsWith(ENC_PREFIX)) {
+            await this.reencryptLegacyRow(userId, row);
+            return row.api_key;
+        }
+        const plain = this.encryption.decrypt(row.api_key.slice(ENC_PREFIX.length));
+        if (plain === null) {
+            this.logger.warn(`Could not decrypt stored API key for provider ${row.provider}; skipping`);
+        }
+        return plain;
+    }
+    async reencryptLegacyRow(userId, row) {
+        try {
+            const { error } = await this.supabase.admin
+                .from('user_provider_keys')
+                .update({ api_key: ENC_PREFIX + this.encryption.encrypt(row.api_key), updated_at: new Date().toISOString() })
+                .eq('user_id', userId)
+                .eq('provider', row.provider);
+            if (error)
+                this.logger.warn(`Failed to re-encrypt legacy API key: ${error.message}`);
+        }
+        catch (e) {
+            this.logger.warn(`Failed to re-encrypt legacy API key: ${e instanceof Error ? e.message : String(e)}`);
+        }
     }
     async getActiveProvider(userId) {
         const { data } = await this.supabase.admin
@@ -72,12 +107,14 @@ let ProviderKeysService = ProviderKeysService_1 = class ProviderKeysService {
         if (!validation.valid && validation.authFailure) {
             return { ok: false, error: 'Invalid API key. Please check the key and try again.' };
         }
-        const { error } = await this.supabase.admin.from('user_provider_keys').upsert({ user_id: userId, provider, api_key: apiKey, updated_at: new Date().toISOString() }, { onConflict: 'user_id,provider' });
+        const { error } = await this.supabase.admin.from('user_provider_keys').upsert({
+            user_id: userId,
+            provider,
+            api_key: ENC_PREFIX + this.encryption.encrypt(apiKey),
+            updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,provider' });
         if (error)
             throw new Error(error.message);
-        if (provider === 'tokenfree') {
-            await this.supabase.admin.from('users').update({ ai_website_api_key: apiKey }).eq('id', userId);
-        }
         const rows = await this.fetchRows(userId);
         let active = await this.getActiveProvider(userId);
         if (rows.length === 1 || !active || !rows.some((r) => r.provider === active)) {
@@ -140,6 +177,7 @@ exports.ProviderKeysService = ProviderKeysService;
 exports.ProviderKeysService = ProviderKeysService = ProviderKeysService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [supabase_service_1.SupabaseService,
-        ai_gateway_service_1.AiGatewayService])
+        ai_gateway_service_1.AiGatewayService,
+        encryption_service_1.EncryptionService])
 ], ProviderKeysService);
 //# sourceMappingURL=provider-keys.service.js.map

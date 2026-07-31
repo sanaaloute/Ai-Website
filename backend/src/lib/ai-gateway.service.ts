@@ -1,10 +1,31 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { AsyncLocalStorage } from 'async_hooks';
 import { env } from '@/config/env';
 import { SearchPlan, FilePlanEntry, PromptContent, normalizePromptContent, promptToString, buildPromptContent } from '@/types';
 import { ToolDefinition, ToolCall } from '@/modules/agent/tools/tool-definitions';
 import type { ToolExecutionResult } from '@/modules/agent/tools/tool-executor';
 import { AiCredential, AiKeyInput, ProviderId, getProvider } from '@/lib/llm-providers';
 import { CancelledError, isCancellation, throwIfCancelled } from '@/lib/cancellation';
+import { RedisService } from '@/lib/redis.service';
+
+/**
+ * Per-job token-usage accumulation scope. The agent processor wraps each job's
+ * graph run in this scope (see agent.processor.ts); logUsage() then increments
+ * the Redis hash `llm:usage:{threadId}` for every LLM call made anywhere
+ * inside the run, without threading a job id through every graph node.
+ * `pending` tracks the fire-and-forget Redis writes so the processor can drain
+ * them before flushing the totals to project_generations.
+ */
+export interface LlmUsageScope {
+  jobId?: string;
+  threadId?: string;
+  pending: Promise<void>[];
+}
+
+export const llmUsageScope = new AsyncLocalStorage<LlmUsageScope>();
+
+const LLM_USAGE_KEY = (scopeKey: string) => `llm:usage:${scopeKey}`;
+const LLM_USAGE_TTL_SECONDS = 24 * 60 * 60;
 
 /** A concrete request target: one provider + key + the models to try on it. */
 interface AiCandidate {
@@ -100,6 +121,8 @@ export class AiGatewayService {
   private static readonly NON_STREAMING_LLM_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes
   private static readonly VALIDATION_LLM_TIMEOUT_MS = 30 * 1000; // 30 seconds
 
+  constructor(private readonly redis: RedisService) {}
+
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
@@ -118,6 +141,31 @@ export class AiGatewayService {
       `[llm-usage] ${label ?? 'llm'} ${candidate.provider}/${model} ` +
         `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'} total=${usage.total_tokens ?? '?'}`,
     );
+    const scope = llmUsageScope.getStore();
+    const scopeKey = scope?.threadId ?? scope?.jobId;
+    if (scope && scopeKey) {
+      scope.pending.push(this.accumulateUsage(scopeKey, usage));
+    }
+  }
+
+  /**
+   * Best-effort accumulation of one call's token counts into the per-job Redis
+   * hash. The processor drains `scope.pending` and flushes the totals into the
+   * project_generations row when the job reaches a terminal state. Failures
+   * here must never break generation — usage accounting is observability only.
+   */
+  private async accumulateUsage(scopeKey: string, usage: TokenUsage): Promise<void> {
+    try {
+      const key = LLM_USAGE_KEY(scopeKey);
+      const pipeline = this.redis.getClient().pipeline();
+      if (usage.prompt_tokens) pipeline.hincrby(key, 'prompt', usage.prompt_tokens);
+      if (usage.completion_tokens) pipeline.hincrby(key, 'completion', usage.completion_tokens);
+      if (usage.total_tokens) pipeline.hincrby(key, 'total', usage.total_tokens);
+      pipeline.expire(key, LLM_USAGE_TTL_SECONDS);
+      await pipeline.exec();
+    } catch (e) {
+      this.logger.warn(`Failed to accumulate llm usage for ${scopeKey}: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /**

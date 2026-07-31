@@ -163,6 +163,21 @@ export class AdminController {
     return this.adminAgentService.getQueueMetrics();
   }
 
+  @Get('queue/dlq')
+  @UseGuards(AdminAuthGuard)
+  getDeadJobs(@Query('limit') limit?: string, @Query('offset') offset?: string) {
+    return this.adminAgentService.getDeadJobs({
+      limit: limit !== undefined ? parseInt(limit, 10) : undefined,
+      offset: offset !== undefined ? parseInt(offset, 10) : undefined,
+    });
+  }
+
+  @Post('queue/dlq/:id/requeue')
+  @UseGuards(AdminAuthGuard)
+  requeueDeadJob(@Param('id') id: string) {
+    return this.adminAgentService.requeueDeadJob(id);
+  }
+
   @Get('sandboxes')
   @UseGuards(AdminAuthGuard)
   getSandboxInventory() {

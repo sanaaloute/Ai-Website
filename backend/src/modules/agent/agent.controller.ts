@@ -42,6 +42,7 @@ import {
   UiUxBlueprintDto,
   FilePlanDto,
 } from './dto/ai-helper.dto';
+import { AgentStreamDto } from './dto/agent-stream.dto';
 
 function sseInit(res: Response) {
   res.setHeader('Content-Type', 'text/event-stream');
@@ -136,7 +137,7 @@ export class AgentController {
   @UseGuards(AuthGuard, ApiKeyGuard, AgentStreamRateLimitGuard)
   async agentStream(
     @CurrentUser() user: User,
-    @Body() body: Record<string, unknown>,
+    @Body() body: AgentStreamDto,
   ) {
     if (!body.sandboxId || typeof body.sandboxId !== 'string') {
       throw new HttpException({ success: false, error: 'sandboxId required' }, HttpStatus.BAD_REQUEST);

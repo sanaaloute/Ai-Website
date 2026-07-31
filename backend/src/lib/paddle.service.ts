@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Environment, EventName, Paddle } from '@paddle/paddle-node-sdk';
 import { env } from '@/config/env';
 import { SupabaseService } from './supabase.service';
@@ -19,6 +19,19 @@ export class PaddleService {
 
   get configured(): boolean {
     return !!this.paddle;
+  }
+
+  /** Dev-only escape hatch: ALLOW_DEV_STUBS=true outside production. */
+  private get devStubsAllowed(): boolean {
+    const e = env();
+    return e.allowDevStubs && e.nodeEnv !== 'production';
+  }
+
+  /** Throws 503 when Paddle is unconfigured and dev stubs are off. */
+  private assertConfiguredOrStub(): void {
+    if (!this.devStubsAllowed) {
+      throw new ServiceUnavailableException('Billing is not configured');
+    }
   }
 
   async getCatalogPrices(): Promise<Record<string, { monthly: number; yearly: number }>> {
@@ -63,7 +76,10 @@ export class PaddleService {
     successUrl: string;
     cancelUrl: string;
   }): Promise<string | null> {
-    if (!this.paddle) return this.stubCheckoutUrl();
+    if (!this.paddle) {
+      this.assertConfiguredOrStub();
+      return this.stubCheckoutUrl();
+    }
 
     const e = env();
     if (!Object.values(e.paddlePrices).includes(params.priceId)) {
@@ -84,7 +100,10 @@ export class PaddleService {
   }
 
   async createCustomerPortalSession(userId: string, returnUrl: string): Promise<string | null> {
-    if (!this.paddle) return this.stubPortalUrl();
+    if (!this.paddle) {
+      this.assertConfiguredOrStub();
+      return this.stubPortalUrl();
+    }
 
     const customer = await this.getOrCreateCustomer(userId);
     const { data: sub } = await this.supabase.admin
@@ -103,7 +122,12 @@ export class PaddleService {
   }
 
   async syncCheckoutSession(transactionId: string): Promise<boolean> {
-    if (!this.paddle) return true;
+    if (!this.paddle) {
+      // Without Paddle there is no transaction to verify; reporting success
+      // here would fake a completed payment.
+      this.assertConfiguredOrStub();
+      return true;
+    }
     const transaction = await this.paddle.transactions.get(transactionId);
     const data = transaction as unknown as Record<string, unknown>;
     const customerId = data.customerId as string | undefined;

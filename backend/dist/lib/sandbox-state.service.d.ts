@@ -26,6 +26,9 @@ export declare class SandboxStateService {
     addUserSandbox(userId: string, sandboxId: string): Promise<void>;
     listUserSandboxes(userId: string): Promise<string[]>;
     removeUserSandbox(userId: string, sandboxId: string): Promise<void>;
+    setSandboxOwner(sandboxId: string, userId: string): Promise<void>;
+    getSandboxOwner(sandboxId: string): Promise<string | null>;
+    deleteSandboxOwner(sandboxId: string): Promise<void>;
     getSandboxInfo(sandboxId: string): Promise<SandboxInfo | null>;
     deleteSandboxInfo(sandboxId: string): Promise<void>;
     setChain(oldId: string, newId: string): Promise<void>;

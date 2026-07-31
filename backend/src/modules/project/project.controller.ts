@@ -8,6 +8,7 @@ import {
   UseGuards,
   HttpStatus,
   HttpException,
+  PayloadTooLargeException,
   Logger,
 } from '@nestjs/common';
 import { AuthGuard } from '@/common/guards/auth.guard';
@@ -17,10 +18,25 @@ import { StorageService } from '@/lib/storage.service';
 import { IdempotencyService } from '@/lib/idempotency.service';
 import { SupabaseService } from '@/lib/supabase.service';
 import { E2BService, WORKDIR } from '@/lib/e2b.service';
+import { pLimit } from '@/lib/concurrency';
 import { ProjectService } from '@/modules/project/project.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
 import { env } from '@/config/env';
 import JSZip from 'jszip';
+
+// Concurrency for per-file storage uploads / sandbox restores.
+const FILE_OP_CONCURRENCY = 8;
+// Upper bound on files pulled out of a sandbox in one read.
+const SANDBOX_READ_MAX_FILES = 2000;
+// Individual files larger than this are excluded from the in-memory zip.
+const ZIP_FILE_MAX_BYTES = 5 * 1024 * 1024;
+// Total project size cap for save (bytes). Configurable via env.
+const PROJECT_SAVE_MAX_BYTES =
+  parseInt(process.env.PROJECT_SAVE_MAX_BYTES ?? '', 10) || 100 * 1024 * 1024;
+
+function contentBytes(content: unknown): number {
+  return typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : 0;
+}
 
 @Controller('api')
 @UseGuards(AuthGuard)
@@ -147,7 +163,7 @@ export class ProjectController {
     if (sandboxId) {
       try {
         const fromSandbox = await this.e2b.readFiles(sandboxId, {
-          maxFiles: null,
+          maxFiles: SANDBOX_READ_MAX_FILES,
           excludePrefixes: ['node_modules/'],
         });
         sandboxFiles = { ...sandboxFiles, ...fromSandbox.files };
@@ -183,14 +199,42 @@ export class ProjectController {
       filteredFiles['ai-website.json'] = aiWebsiteContent;
     }
 
-    let uploaded = 0;
-    for (const [path, content] of Object.entries(filteredFiles)) {
-      const ok = await this.storage.uploadFile(user.id, projectId, path, content);
-      if (ok) uploaded++;
+    const totalBytes = Object.values(filteredFiles).reduce((sum, content) => sum + contentBytes(content), 0);
+    if (totalBytes > PROJECT_SAVE_MAX_BYTES) {
+      throw new PayloadTooLargeException({
+        success: false,
+        error: `Project is too large to save (${Math.ceil(totalBytes / 1024 / 1024)}MB exceeds the ${Math.floor(PROJECT_SAVE_MAX_BYTES / 1024 / 1024)}MB limit).`,
+      });
     }
 
+    const limit = pLimit(FILE_OP_CONCURRENCY);
+    let uploaded = 0;
+    await Promise.all(
+      Object.entries(filteredFiles).map(([path, content]) =>
+        limit(async () => {
+          const ok = await this.storage.uploadFile(user.id, projectId, path, content);
+          if (ok) uploaded++;
+        }),
+      ),
+    );
+
+    const warnings: string[] = [];
     const zip = new JSZip();
+    let zipBytes = 0;
     for (const [path, content] of Object.entries(filteredFiles)) {
+      const size = contentBytes(content);
+      if (size > ZIP_FILE_MAX_BYTES) {
+        this.logger.warn(`Skipping oversized file in project zip: ${path} (${size} bytes)`);
+        warnings.push(`File '${path}' was saved but excluded from the downloadable zip because it exceeds 5MB.`);
+        continue;
+      }
+      zipBytes += size;
+      if (zipBytes > PROJECT_SAVE_MAX_BYTES) {
+        throw new PayloadTooLargeException({
+          success: false,
+          error: `Project is too large to zip (${Math.floor(PROJECT_SAVE_MAX_BYTES / 1024 / 1024)}MB limit).`,
+        });
+      }
       zip.file(path, content);
     }
     const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
@@ -206,7 +250,7 @@ export class ProjectController {
       zipPath,
       zipUploaded: true,
       dbSynced: true,
-      warnings: [],
+      warnings,
     };
   }
 
@@ -215,6 +259,7 @@ export class ProjectController {
     if (!body.projectId || !body.targetSandboxId) {
       throw new HttpException({ success: false, error: 'projectId and targetSandboxId required' }, HttpStatus.BAD_REQUEST);
     }
+    const targetSandboxId = body.targetSandboxId;
 
     const snapshot = await this.storage.downloadLatest(user.id, body.projectId);
     if (!snapshot) {
@@ -226,12 +271,18 @@ export class ProjectController {
 
     const sandboxFiles = (snapshot?.sandboxFiles as Record<string, string>) ?? {};
     const forbiddenPrefixes = ['node_modules/'];
+    const limit = pLimit(FILE_OP_CONCURRENCY);
     let restored = 0;
-    for (const [path, content] of Object.entries(sandboxFiles)) {
-      if (forbiddenPrefixes.some((prefix) => path.startsWith(prefix))) continue;
-      const ok = await this.e2b.writeFile(body.targetSandboxId, path, content);
-      if (ok) restored++;
-    }
+    await Promise.all(
+      Object.entries(sandboxFiles)
+        .filter(([path]) => !forbiddenPrefixes.some((prefix) => path.startsWith(prefix)))
+        .map(([path, content]) =>
+          limit(async () => {
+            const ok = await this.e2b.writeFile(targetSandboxId, path, content);
+            if (ok) restored++;
+          }),
+        ),
+    );
 
     const warnings: string[] = [];
     const restoredPaths = Object.keys(sandboxFiles);

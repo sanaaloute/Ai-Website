@@ -1,11 +1,26 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { SupabaseService } from '@/lib/supabase.service';
+import { SupabaseJwtService } from '@/lib/supabase-jwt.service';
+import { RedisService } from '@/lib/redis.service';
 import { env } from '@/config/env';
 import { RequestWithUser } from '@/types';
 
+/** How long a positive "profile row exists" result is cached in Redis. */
+const PROFILE_CACHE_TTL_SECONDS = 60;
+
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly supabase: SupabaseService) {}
+  private readonly logger = new Logger(AuthGuard.name);
+  private readonly jwtService: SupabaseJwtService;
+
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly redisService: RedisService,
+  ) {
+    // Instantiated directly (not via DI) because CoreModule is the only global
+    // provider registry and this keeps the change scoped to the guards.
+    this.jwtService = new SupabaseJwtService(supabase);
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<RequestWithUser>();
@@ -15,24 +30,53 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException({ success: false, error: 'Unauthorized' });
     }
 
-    const { data, error } = await this.supabase.admin.auth.getUser(token);
-    if (error || !data.user) {
+    // Verified locally (JWKS / legacy HS256) when possible, with a network
+    // fallback to Supabase inside SupabaseJwtService.
+    const user = await this.jwtService.verifyAccessToken(token);
+    if (!user) {
       throw new UnauthorizedException({ success: false, error: 'Invalid session' });
     }
 
     // Ensure the user profile still exists. If an admin deleted the account,
     // the JWT may still be technically valid until expiry, but the profile is gone.
-    const { data: profile, error: profileError } = await this.supabase.admin
-      .from('users')
-      .select('id')
-      .eq('id', data.user.id)
-      .maybeSingle();
-
-    if (profileError || !profile) {
+    // Positive results are cached briefly in Redis; misses/absences are not cached.
+    const profileExists = await this.checkProfileExists(user.id);
+    if (!profileExists) {
       throw new UnauthorizedException({ success: false, error: 'User no longer exists' });
     }
 
-    req.user = data.user;
+    req.user = user;
+    return true;
+  }
+
+  private async checkProfileExists(userId: string): Promise<boolean> {
+    const cacheKey = `auth:profile:${userId}`;
+
+    try {
+      const cached = await this.redisService.getClient().get(cacheKey);
+      if (cached) {
+        return true;
+      }
+    } catch (err) {
+      this.logger.warn(`Profile cache read failed: ${err instanceof Error ? err.message : err}`);
+    }
+
+    const { data: profile, error: profileError } = await this.supabase.admin
+      .from('users')
+      .select('id')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (profileError || !profile) {
+      return false;
+    }
+
+    try {
+      await this.redisService.getClient().set(cacheKey, '1', 'EX', PROFILE_CACHE_TTL_SECONDS);
+    } catch (err) {
+      this.logger.warn(`Profile cache write failed: ${err instanceof Error ? err.message : err}`);
+    }
+
     return true;
   }
 

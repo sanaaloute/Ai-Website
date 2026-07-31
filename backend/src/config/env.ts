@@ -113,6 +113,9 @@ export interface Env {
 
   tokenEncryptionKey?: string;
 
+  /** Enables dev-only stubs (fake GitHub/Paddle success). Ignored in production. */
+  allowDevStubs: boolean;
+
   redisUrl: string;
 
   accessTokenCookieName: string;
@@ -139,14 +142,30 @@ export function buildEnv(): Env {
   const supabaseServiceRoleKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
   const e2bApiKey = requireEnv('E2B_API_KEY');
   // Paddle is OPTIONAL: when the keys are absent the app boots with billing
-  // disabled (PaddleService already stubs checkout/portal/webhook when
-  // unconfigured). Set PADDLE_API_KEY (+ PADDLE_WEBHOOK_SECRET) to enable.
+  // disabled (checkout/portal return 503 unless ALLOW_DEV_STUBS=true outside
+  // production). Set PADDLE_API_KEY (+ PADDLE_WEBHOOK_SECRET) to enable.
   const paddleApiKey = getEnv('PADDLE_API_KEY') ?? '';
   const paddleWebhookSecret = getEnv('PADDLE_WEBHOOK_SECRET') ?? '';
   const paddleEnvironment = (getEnv('PADDLE_ENVIRONMENT') ?? 'sandbox') as 'sandbox' | 'production';
   if (!paddleApiKey) logger.warn('Paddle disabled: PADDLE_API_KEY not set (billing off)');
 
   const redisUrl = requireEnv('REDIS_URL');
+
+  const nodeEnv = getEnv('NODE_ENV') ?? 'development';
+  const adminJwtSecret = getEnv('ADMIN_JWT_SECRET') ?? 'change-me-in-production';
+  const tokenEncryptionKey = getEnv('TOKEN_ENCRYPTION_KEY');
+
+  if (nodeEnv === 'production') {
+    if (!tokenEncryptionKey) {
+      throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (integration tokens / provider keys are encrypted with it)');
+    }
+    if (!getEnv('ADMIN_JWT_SECRET') || adminJwtSecret === 'change-me-in-production') {
+      throw new Error('ADMIN_JWT_SECRET must be set to a strong secret in production (the default is not safe)');
+    }
+    if (!getEnv('DATABASE_URL')) {
+      throw new Error('DATABASE_URL must be set in production');
+    }
+  }
 
   const vercelToken = getEnv('VERCEL_TOKEN');
   const vercelTeamId = getEnv('VERCEL_TEAM_ID') ?? '';
@@ -173,7 +192,7 @@ export function buildEnv(): Env {
   }
 
   return {
-    nodeEnv: getEnv('NODE_ENV') ?? 'development',
+    nodeEnv,
     port: parseInt(getEnv('PORT') ?? getEnv('APP_PORT') ?? '4000', 10),
     host: getEnv('APP_HOST') ?? '0.0.0.0',
     frontendOrigin: getEnv('FRONTEND_ORIGIN') ?? getEnv('CORS_ORIGINS') ?? getEnv('APP_URL') ?? 'http://localhost:3000',
@@ -244,12 +263,14 @@ export function buildEnv(): Env {
 
     morphApiKey: getEnv('MORPH_API_KEY') ?? '',
 
-    adminJwtSecret: getEnv('ADMIN_JWT_SECRET') ?? 'change-me-in-production',
+    adminJwtSecret,
     adminJwtAlgorithm: getEnv('ADMIN_JWT_ALGORITHM') ?? 'HS256',
     adminJwtExpiryMinutes: parseInt(getEnv('ADMIN_JWT_EXPIRY_MINUTES') ?? '1440', 10),
     adminRegistrationSecret: getEnv('ADMIN_REGISTRATION_SECRET') ?? '',
 
-    tokenEncryptionKey: getEnv('TOKEN_ENCRYPTION_KEY'),
+    tokenEncryptionKey,
+
+    allowDevStubs: (getEnv('ALLOW_DEV_STUBS') ?? 'false') === 'true',
 
     redisUrl,
 

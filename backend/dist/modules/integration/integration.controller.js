@@ -74,16 +74,6 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
             const opts = this.cookieOptions(e.githubCookieDomain);
             res.clearCookie(OAUTH_STATE_COOKIE, opts);
             res.clearCookie(OAUTH_NEXT_COOKIE, opts);
-            res.cookie(GITHUB_ACCESS_COOKIE, token.access_token, {
-                ...opts,
-                maxAge: 1000 * 60 * 60 * 24 * 30,
-            });
-            if (token.refresh_token) {
-                res.cookie(GITHUB_REFRESH_COOKIE, token.refresh_token, {
-                    ...opts,
-                    maxAge: 1000 * 60 * 60 * 24 * 30,
-                });
-            }
             const accessCookie = this.parseCookie(req.headers.cookie ?? '', (0, env_1.env)().accessTokenCookieName);
             if (accessCookie) {
                 try {
@@ -99,23 +89,20 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
             return res.redirect(next);
         }
         catch (err) {
+            if (err instanceof common_1.HttpException)
+                throw err;
             const message = err instanceof Error ? err.message : String(err);
             this.logger.error(`GitHub OAuth callback error: ${message}`);
             return res.status(common_1.HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, error: `GitHub callback failed: ${message}` });
         }
     }
-    async githubStatus(user, req, res) {
-        const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id, req.headers.cookie ?? '');
+    async githubStatus(user, res) {
+        const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id);
         if (!accessToken) {
             return res.json({ connected: false });
         }
         const auth = await this.github.ensureValidToken(accessToken, refreshToken);
         if (auth) {
-            const opts = this.cookieOptions((0, env_1.env)().githubCookieDomain);
-            res.cookie(GITHUB_ACCESS_COOKIE, auth.accessToken, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-            if (auth.refreshToken) {
-                res.cookie(GITHUB_REFRESH_COOKIE, auth.refreshToken, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-            }
             if (loadedFromDb || auth.accessToken !== accessToken || auth.refreshToken !== refreshToken) {
                 await this.tokens.upsert(user.id, GITHUB_PROVIDER, auth.accessToken, auth.refreshToken);
             }
@@ -123,12 +110,12 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         }
         return res.json({ connected: false });
     }
-    async githubPush(user, body, req, res) {
+    async githubPush(user, body) {
         if (!body.repoName || !body.files)
             throw new common_1.HttpException({ success: false, error: 'repoName and files required' }, common_1.HttpStatus.BAD_REQUEST);
         await this.entitlements.assertFeature(user.id, 'github_push');
         const projectId = body.aiWebsiteProjectId;
-        const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id, req.headers.cookie ?? '');
+        const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id);
         if (!accessToken) {
             throw new common_1.HttpException({ success: false, error: 'GitHub not connected' }, common_1.HttpStatus.UNAUTHORIZED);
         }
@@ -137,13 +124,8 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
             const isSessionExpired = /session expired|reconnect/i.test(result.error || '');
             throw new common_1.HttpException({ success: false, error: result.error || 'GitHub push failed', reconnect: isSessionExpired }, isSessionExpired ? common_1.HttpStatus.UNAUTHORIZED : common_1.HttpStatus.BAD_GATEWAY);
         }
-        const opts = this.cookieOptions((0, env_1.env)().githubCookieDomain);
         const finalAccess = result.accessToken || accessToken;
         const finalRefresh = result.refreshToken || refreshToken;
-        res.cookie(GITHUB_ACCESS_COOKIE, finalAccess, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-        if (finalRefresh) {
-            res.cookie(GITHUB_REFRESH_COOKIE, finalRefresh, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-        }
         if (loadedFromDb || result.accessToken || result.refreshToken) {
             await this.tokens.upsert(user.id, GITHUB_PROVIDER, finalAccess, finalRefresh);
         }
@@ -172,7 +154,7 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         const result = await this.deploy.checkDomain(domain);
         return { success: true, ...result };
     }
-    async deploySite(user, body, req, res) {
+    async deploySite(user, body) {
         if (!body.repoUrl || !body.projectName) {
             throw new common_1.HttpException({ success: false, error: 'repoUrl and projectName required' }, common_1.HttpStatus.BAD_REQUEST);
         }
@@ -182,7 +164,7 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         }
         const repoUrl = body.repoUrl;
         const projectName = body.projectName;
-        const { accessToken: githubToken, refreshToken: githubRefreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id, req.headers.cookie ?? '');
+        const { accessToken: githubToken, refreshToken: githubRefreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id);
         if (!githubToken) {
             throw new common_1.HttpException({ success: false, error: 'GitHub access token required' }, common_1.HttpStatus.UNAUTHORIZED);
         }
@@ -191,13 +173,8 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
             throw new common_1.HttpException({ success: false, error: projectInfo.error || 'Could not resolve GitHub repository' }, common_1.HttpStatus.BAD_GATEWAY);
         }
         if (projectInfo.accessToken) {
-            const opts = this.cookieOptions((0, env_1.env)().githubCookieDomain);
             const finalAccess = projectInfo.accessToken || githubToken;
             const finalRefresh = projectInfo.refreshToken || githubRefreshToken;
-            res.cookie(GITHUB_ACCESS_COOKIE, finalAccess, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-            if (finalRefresh) {
-                res.cookie(GITHUB_REFRESH_COOKIE, finalRefresh, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-            }
             if (loadedFromDb || projectInfo.accessToken || projectInfo.refreshToken) {
                 await this.tokens.upsert(user.id, GITHUB_PROVIDER, finalAccess, finalRefresh);
             }
@@ -277,24 +254,12 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         const match = cookieHeader.match(new RegExp(`(?:^|;)\\s*${name}=([^;]+)`));
         return match ? decodeURIComponent(match[1]) : undefined;
     }
-    async resolveGithubTokens(userId, cookieHeader) {
-        const accessCookie = this.parseCookie(cookieHeader, GITHUB_ACCESS_COOKIE);
-        const refreshCookie = this.parseCookie(cookieHeader, GITHUB_REFRESH_COOKIE);
-        if (accessCookie && refreshCookie) {
-            return { accessToken: accessCookie, refreshToken: refreshCookie, loadedFromDb: false };
-        }
+    async resolveGithubTokens(userId) {
         const stored = await this.tokens.get(userId, GITHUB_PROVIDER);
-        if (!accessCookie) {
-            if (stored) {
-                return { accessToken: stored.accessToken, refreshToken: stored.refreshToken, loadedFromDb: true };
-            }
-            return { loadedFromDb: false };
+        if (stored) {
+            return { accessToken: stored.accessToken, refreshToken: stored.refreshToken, loadedFromDb: true };
         }
-        return {
-            accessToken: accessCookie,
-            refreshToken: refreshCookie ?? stored?.refreshToken,
-            loadedFromDb: false,
-        };
+        return { loadedFromDb: false };
     }
 };
 exports.IntegrationController = IntegrationController;
@@ -320,10 +285,9 @@ __decorate([
     (0, common_1.Get)('github/status'),
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
-    __param(1, (0, common_1.Req)()),
-    __param(2, (0, common_1.Res)()),
+    __param(1, (0, common_1.Res)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object, Object]),
+    __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], IntegrationController.prototype, "githubStatus", null);
 __decorate([
@@ -331,10 +295,8 @@ __decorate([
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
-    __param(2, (0, common_1.Req)()),
-    __param(3, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object, Object, Object]),
+    __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], IntegrationController.prototype, "githubPush", null);
 __decorate([
@@ -359,10 +321,8 @@ __decorate([
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
-    __param(2, (0, common_1.Req)()),
-    __param(3, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object, Object, Object]),
+    __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], IntegrationController.prototype, "deploySite", null);
 __decorate([

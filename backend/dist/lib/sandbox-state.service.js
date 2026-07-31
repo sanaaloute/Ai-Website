@@ -13,6 +13,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SandboxStateService = void 0;
 const common_1 = require("@nestjs/common");
 const redis_service_1 = require("./redis.service");
+const SANDBOX_OWNER_TTL_SECONDS = 2 * 60 * 60;
 let SandboxStateService = SandboxStateService_1 = class SandboxStateService {
     constructor(redis) {
         this.redis = redis;
@@ -61,6 +62,20 @@ let SandboxStateService = SandboxStateService_1 = class SandboxStateService {
     }
     async removeUserSandbox(userId, sandboxId) {
         await this.redisClient.srem(this.key('user', userId, 'sandboxes'), sandboxId);
+    }
+    async setSandboxOwner(sandboxId, userId) {
+        await this.redisClient.setex(this.key('owner', sandboxId), SANDBOX_OWNER_TTL_SECONDS, userId);
+        await this.addUserSandbox(userId, sandboxId);
+    }
+    async getSandboxOwner(sandboxId) {
+        return this.redisClient.get(this.key('owner', sandboxId));
+    }
+    async deleteSandboxOwner(sandboxId) {
+        const owner = await this.getSandboxOwner(sandboxId);
+        if (owner) {
+            await this.removeUserSandbox(owner, sandboxId);
+        }
+        await this.redisClient.del(this.key('owner', sandboxId));
     }
     async getSandboxInfo(sandboxId) {
         return this.getJson(this.key(sandboxId, 'info'));

@@ -30,6 +30,15 @@ let PaddleService = PaddleService_1 = class PaddleService {
     get configured() {
         return !!this.paddle;
     }
+    get devStubsAllowed() {
+        const e = (0, env_1.env)();
+        return e.allowDevStubs && e.nodeEnv !== 'production';
+    }
+    assertConfiguredOrStub() {
+        if (!this.devStubsAllowed) {
+            throw new common_1.ServiceUnavailableException('Billing is not configured');
+        }
+    }
     async getCatalogPrices() {
         const e = (0, env_1.env)();
         const result = {};
@@ -64,8 +73,10 @@ let PaddleService = PaddleService_1 = class PaddleService {
         }
     }
     async createCheckoutSession(params) {
-        if (!this.paddle)
+        if (!this.paddle) {
+            this.assertConfiguredOrStub();
             return this.stubCheckoutUrl();
+        }
         const e = (0, env_1.env)();
         if (!Object.values(e.paddlePrices).includes(params.priceId)) {
             throw new Error('Price not in allowlist');
@@ -80,8 +91,10 @@ let PaddleService = PaddleService_1 = class PaddleService {
         return checkoutUrl ?? null;
     }
     async createCustomerPortalSession(userId, returnUrl) {
-        if (!this.paddle)
+        if (!this.paddle) {
+            this.assertConfiguredOrStub();
             return this.stubPortalUrl();
+        }
         const customer = await this.getOrCreateCustomer(userId);
         const { data: sub } = await this.supabase.admin
             .from('subscriptions')
@@ -95,8 +108,10 @@ let PaddleService = PaddleService_1 = class PaddleService {
         return session.urls.general.overview ?? returnUrl;
     }
     async syncCheckoutSession(transactionId) {
-        if (!this.paddle)
+        if (!this.paddle) {
+            this.assertConfiguredOrStub();
             return true;
+        }
         const transaction = await this.paddle.transactions.get(transactionId);
         const data = transaction;
         const customerId = data.customerId;

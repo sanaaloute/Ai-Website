@@ -6,6 +6,8 @@ export declare class PaddleService {
     readonly paddle: Paddle | null;
     constructor(supabase: SupabaseService);
     get configured(): boolean;
+    private get devStubsAllowed();
+    private assertConfiguredOrStub;
     getCatalogPrices(): Promise<Record<string, {
         monthly: number;
         yearly: number;

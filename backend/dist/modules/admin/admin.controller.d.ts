@@ -210,6 +210,26 @@ export declare class AdminController {
             progress: number;
         }>;
     }>;
+    getDeadJobs(limit?: string, offset?: string): Promise<{
+        data: {
+            error: string;
+            id: string;
+            job_id: string;
+            queue: string;
+            payload: import(".prisma/client/runtime/client").JsonValue;
+            stack: string | null;
+            attempts_made: number;
+            failed_at: Date;
+            requeued_at: Date | null;
+        }[];
+        total: number;
+        limit: number;
+        offset: number;
+    }>;
+    requeueDeadJob(id: string): Promise<{
+        success: boolean;
+        jobId: string | undefined;
+    }>;
     getSandboxInventory(): Promise<{
         total: number;
         healthy: number;

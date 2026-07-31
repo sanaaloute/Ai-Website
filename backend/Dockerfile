@@ -35,6 +35,7 @@ COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/package*.json ./
 COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nestjs:nodejs /app/prisma.config.ts ./prisma.config.ts
+COPY --from=builder --chown=nestjs:nodejs /app/scripts/encrypt-provider-keys.mjs ./scripts/encrypt-provider-keys.mjs
 
 # Ensure Playwright Chromium browser is available at runtime.
 RUN npx playwright install chromium

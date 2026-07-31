@@ -5,14 +5,22 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 var AiGatewayService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AiGatewayService = void 0;
+exports.AiGatewayService = exports.llmUsageScope = void 0;
 const common_1 = require("@nestjs/common");
+const async_hooks_1 = require("async_hooks");
 const env_1 = require("../config/env");
 const types_1 = require("../types");
 const llm_providers_1 = require("./llm-providers");
 const cancellation_1 = require("./cancellation");
+const redis_service_1 = require("./redis.service");
+exports.llmUsageScope = new async_hooks_1.AsyncLocalStorage();
+const LLM_USAGE_KEY = (scopeKey) => `llm:usage:${scopeKey}`;
+const LLM_USAGE_TTL_SECONDS = 24 * 60 * 60;
 class CodeContentExtractor {
     constructor() {
         this.buffer = '';
@@ -58,7 +66,8 @@ class CodeContentExtractor {
     }
 }
 let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
-    constructor() {
+    constructor(redis) {
+        this.redis = redis;
         this.logger = new common_1.Logger(AiGatewayService_1.name);
     }
     sleep(ms) {
@@ -75,6 +84,28 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
             return;
         this.logger.log(`[llm-usage] ${label ?? 'llm'} ${candidate.provider}/${model} ` +
             `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'} total=${usage.total_tokens ?? '?'}`);
+        const scope = exports.llmUsageScope.getStore();
+        const scopeKey = scope?.threadId ?? scope?.jobId;
+        if (scope && scopeKey) {
+            scope.pending.push(this.accumulateUsage(scopeKey, usage));
+        }
+    }
+    async accumulateUsage(scopeKey, usage) {
+        try {
+            const key = LLM_USAGE_KEY(scopeKey);
+            const pipeline = this.redis.getClient().pipeline();
+            if (usage.prompt_tokens)
+                pipeline.hincrby(key, 'prompt', usage.prompt_tokens);
+            if (usage.completion_tokens)
+                pipeline.hincrby(key, 'completion', usage.completion_tokens);
+            if (usage.total_tokens)
+                pipeline.hincrby(key, 'total', usage.total_tokens);
+            pipeline.expire(key, LLM_USAGE_TTL_SECONDS);
+            await pipeline.exec();
+        }
+        catch (e) {
+            this.logger.warn(`Failed to accumulate llm usage for ${scopeKey}: ${e instanceof Error ? e.message : String(e)}`);
+        }
     }
     createStreamWatchdog(callerSignal) {
         const controller = new AbortController();
@@ -907,6 +938,7 @@ exports.AiGatewayService = AiGatewayService;
 AiGatewayService.NON_STREAMING_LLM_TIMEOUT_MS = 2 * 60 * 1000;
 AiGatewayService.VALIDATION_LLM_TIMEOUT_MS = 30 * 1000;
 exports.AiGatewayService = AiGatewayService = AiGatewayService_1 = __decorate([
-    (0, common_1.Injectable)()
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [redis_service_1.RedisService])
 ], AiGatewayService);
 //# sourceMappingURL=ai-gateway.service.js.map

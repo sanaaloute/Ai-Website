@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { CommandExitError, Sandbox } from 'e2b';
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -261,6 +261,12 @@ export class E2BService {
 
     await this.state.setSandboxInfo(sandbox.sandboxId, { createdAt, endAt, userId: opts?.userId });
     await this.state.touchSandbox(sandbox.sandboxId);
+    // Ownership registry: every sandbox with a known creator gets a
+    // `sandbox:owner:*` entry so the SandboxOwnershipGuard can authorize
+    // requests. Renewals land here too (fresh sandbox, same userId).
+    if (opts?.userId) {
+      await this.state.setSandboxOwner(sandbox.sandboxId, opts.userId);
+    }
 
     return {
       sandboxId: sandbox.sandboxId,
@@ -344,6 +350,12 @@ export class E2BService {
       // status poll AND the agent's ensureAlive, so stamping here covers all
       // "session is alive" signals the renewal gate consults.
       await this.state.touchSandbox(currentId);
+      // Backfill/refresh the ownership registry from the stored owner
+      // metadata, so sandboxes created before the registry existed become
+      // owned on their first attach.
+      if (existing?.userId) {
+        await this.state.setSandboxOwner(currentId, existing.userId);
+      }
 
       return {
         sandboxId: currentId,
@@ -400,12 +412,45 @@ export class E2BService {
     return this.state.listUserSandboxes(userId);
   }
 
+  /**
+   * Resolve the owner of a sandbox from the Redis ownership registry,
+   * following renewal chains. Returns null when no registry entry exists
+   * (e.g. sandboxes created before the registry was rolled out).
+   */
+  async getSandboxOwner(sandboxId: string): Promise<string | null> {
+    const currentId = await this.getCurrentSandboxId(sandboxId);
+    const owner = await this.state.getSandboxOwner(currentId);
+    if (owner) return owner;
+    if (currentId !== sandboxId) {
+      return this.state.getSandboxOwner(sandboxId);
+    }
+    return null;
+  }
+
+  /** Throws when the sandbox has a registered owner different from userId. */
+  async assertSandboxOwnership(sandboxId: string, userId: string): Promise<void> {
+    const owner = await this.getSandboxOwner(sandboxId);
+    if (owner && owner !== userId) {
+      throw new ForbiddenException({ success: false, error: 'You do not have access to this sandbox' });
+    }
+  }
+
+  /** True when a live sandbox handle exists in this process's local cache. */
+  async hasLocalSandbox(sandboxId: string): Promise<boolean> {
+    const currentId = await this.getCurrentSandboxId(sandboxId);
+    return this.sandboxes.has(currentId);
+  }
+
   async kill(sandboxId: string): Promise<boolean> {
     if (!this.configured) {
       throw new E2BNotConfiguredError();    }
 
     const currentId = await this.getCurrentSandboxId(sandboxId);
     await this.finalizeSegment(currentId);
+    // Explicit kill/terminate retires the ownership entry too; the per-user
+    // index cleanup inside deleteSandboxOwner is idempotent with
+    // clearSandboxState below.
+    await this.state.deleteSandboxOwner(currentId);
 
     try {
       const sandbox =
@@ -710,6 +755,7 @@ export class E2BService {
       // purge it after expiry instead of leaking an invisible orphan.
       const killed = await this.killSandboxDirect(newSandbox.sandboxId);
       if (killed) {
+        await this.state.deleteSandboxOwner(newSandbox.sandboxId);
         await this.state.clearSandboxState(newSandbox.sandboxId);
       } else {
         this.logger.warn(

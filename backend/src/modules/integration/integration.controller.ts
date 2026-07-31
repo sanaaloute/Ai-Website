@@ -91,16 +91,7 @@ export class IntegrationController {
       const opts = this.cookieOptions(e.githubCookieDomain);
       res.clearCookie(OAUTH_STATE_COOKIE, opts);
       res.clearCookie(OAUTH_NEXT_COOKIE, opts);
-      res.cookie(GITHUB_ACCESS_COOKIE, token.access_token, {
-        ...opts,
-        maxAge: 1000 * 60 * 60 * 24 * 30,
-      });
-      if (token.refresh_token) {
-        res.cookie(GITHUB_REFRESH_COOKIE, token.refresh_token, {
-          ...opts,
-          maxAge: 1000 * 60 * 60 * 24 * 30,
-        });
-      }
+      // Tokens are stored encrypted server-side only; no access/refresh cookies.
 
       // Persist tokens server-side so they survive cross-device sessions.
       const accessCookie = this.parseCookie(req.headers.cookie ?? '', env().accessTokenCookieName);
@@ -119,6 +110,7 @@ export class IntegrationController {
 
       return res.redirect(next);
     } catch (err) {
+      if (err instanceof HttpException) throw err;
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`GitHub OAuth callback error: ${message}`);
       return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, error: `GitHub callback failed: ${message}` });
@@ -127,11 +119,8 @@ export class IntegrationController {
 
   @Get('github/status')
   @UseGuards(AuthGuard)
-  async githubStatus(@CurrentUser() user: User, @Req() req: Request, @Res() res: Response) {
-    const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(
-      user.id,
-      req.headers.cookie ?? '',
-    );
+  async githubStatus(@CurrentUser() user: User, @Res() res: Response) {
+    const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id);
 
     if (!accessToken) {
       return res.json({ connected: false });
@@ -140,11 +129,6 @@ export class IntegrationController {
     const auth = await this.github.ensureValidToken(accessToken, refreshToken);
 
     if (auth) {
-      const opts = this.cookieOptions(env().githubCookieDomain);
-      res.cookie(GITHUB_ACCESS_COOKIE, auth.accessToken, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-      if (auth.refreshToken) {
-        res.cookie(GITHUB_REFRESH_COOKIE, auth.refreshToken, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-      }
       if (loadedFromDb || auth.accessToken !== accessToken || auth.refreshToken !== refreshToken) {
         await this.tokens.upsert(user.id, GITHUB_PROVIDER, auth.accessToken, auth.refreshToken);
       }
@@ -159,8 +143,6 @@ export class IntegrationController {
   async githubPush(
     @CurrentUser() user: User,
     @Body() body: { repoName?: string; files?: Array<{ path: string; content: string }>; aiWebsiteProjectId?: string },
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
   ) {
     if (!body.repoName || !body.files) throw new HttpException({ success: false, error: 'repoName and files required' }, HttpStatus.BAD_REQUEST);
 
@@ -168,10 +150,7 @@ export class IntegrationController {
 
     const projectId = body.aiWebsiteProjectId;
 
-    const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(
-      user.id,
-      req.headers.cookie ?? '',
-    );
+    const { accessToken, refreshToken, loadedFromDb } = await this.resolveGithubTokens(user.id);
 
     if (!accessToken) {
       throw new HttpException({ success: false, error: 'GitHub not connected' }, HttpStatus.UNAUTHORIZED);
@@ -187,13 +166,8 @@ export class IntegrationController {
       );
     }
 
-    const opts = this.cookieOptions(env().githubCookieDomain);
     const finalAccess = result.accessToken || accessToken;
     const finalRefresh = result.refreshToken || refreshToken;
-    res.cookie(GITHUB_ACCESS_COOKIE, finalAccess, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-    if (finalRefresh) {
-      res.cookie(GITHUB_REFRESH_COOKIE, finalRefresh, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-    }
 
     if (loadedFromDb || result.accessToken || result.refreshToken) {
       await this.tokens.upsert(user.id, GITHUB_PROVIDER, finalAccess, finalRefresh);
@@ -241,8 +215,6 @@ export class IntegrationController {
   async deploySite(
     @CurrentUser() user: User,
     @Body() body: { repoUrl?: string; projectName?: string; customDomain?: string; projectId?: string; idempotencyKey?: string },
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
   ) {
     if (!body.repoUrl || !body.projectName) {
       throw new HttpException({ success: false, error: 'repoUrl and projectName required' }, HttpStatus.BAD_REQUEST);
@@ -258,7 +230,6 @@ export class IntegrationController {
 
     const { accessToken: githubToken, refreshToken: githubRefreshToken, loadedFromDb } = await this.resolveGithubTokens(
       user.id,
-      req.headers.cookie ?? '',
     );
 
     if (!githubToken) {
@@ -274,15 +245,10 @@ export class IntegrationController {
       );
     }
 
-    // Refresh the GitHub cookie/DB token if ensureValidToken rotated it.
+    // Refresh the stored GitHub token if ensureValidToken rotated it.
     if (projectInfo.accessToken) {
-      const opts = this.cookieOptions(env().githubCookieDomain);
       const finalAccess = projectInfo.accessToken || githubToken;
       const finalRefresh = projectInfo.refreshToken || githubRefreshToken;
-      res.cookie(GITHUB_ACCESS_COOKIE, finalAccess, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-      if (finalRefresh) {
-        res.cookie(GITHUB_REFRESH_COOKIE, finalRefresh, { ...opts, maxAge: 1000 * 60 * 60 * 24 * 30 });
-      }
       if (loadedFromDb || projectInfo.accessToken || projectInfo.refreshToken) {
         await this.tokens.upsert(user.id, GITHUB_PROVIDER, finalAccess, finalRefresh);
       }
@@ -397,29 +363,13 @@ export class IntegrationController {
 
   private async resolveGithubTokens(
     userId: string,
-    cookieHeader: string,
   ): Promise<{ accessToken?: string; refreshToken?: string; loadedFromDb: boolean }> {
-    const accessCookie = this.parseCookie(cookieHeader, GITHUB_ACCESS_COOKIE);
-    const refreshCookie = this.parseCookie(cookieHeader, GITHUB_REFRESH_COOKIE);
-
-    if (accessCookie && refreshCookie) {
-      return { accessToken: accessCookie, refreshToken: refreshCookie, loadedFromDb: false };
-    }
-
+    // Tokens live only in the encrypted DB copy now; the legacy github_access /
+    // github_refresh cookies are no longer set or read.
     const stored = await this.tokens.get(userId, GITHUB_PROVIDER);
-
-    if (!accessCookie) {
-      if (stored) {
-        return { accessToken: stored.accessToken, refreshToken: stored.refreshToken, loadedFromDb: true };
-      }
-      return { loadedFromDb: false };
+    if (stored) {
+      return { accessToken: stored.accessToken, refreshToken: stored.refreshToken, loadedFromDb: true };
     }
-
-    // Access cookie is present but refresh cookie is missing; preserve the stored refresh token if any.
-    return {
-      accessToken: accessCookie,
-      refreshToken: refreshCookie ?? stored?.refreshToken,
-      loadedFromDb: false,
-    };
+    return { loadedFromDb: false };
   }
 }

@@ -24,10 +24,18 @@ const storage_service_1 = require("../../lib/storage.service");
 const idempotency_service_1 = require("../../lib/idempotency.service");
 const supabase_service_1 = require("../../lib/supabase.service");
 const e2b_service_1 = require("../../lib/e2b.service");
+const concurrency_1 = require("../../lib/concurrency");
 const project_service_1 = require("./project.service");
 const entitlements_service_1 = require("../billing/entitlements.service");
 const env_1 = require("../../config/env");
 const jszip_1 = __importDefault(require("jszip"));
+const FILE_OP_CONCURRENCY = 8;
+const SANDBOX_READ_MAX_FILES = 2000;
+const ZIP_FILE_MAX_BYTES = 5 * 1024 * 1024;
+const PROJECT_SAVE_MAX_BYTES = parseInt(process.env.PROJECT_SAVE_MAX_BYTES ?? '', 10) || 100 * 1024 * 1024;
+function contentBytes(content) {
+    return typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : 0;
+}
 let ProjectController = ProjectController_1 = class ProjectController {
     constructor(storage, supabase, e2b, idempotency, projectService, entitlements) {
         this.storage = storage;
@@ -123,7 +131,7 @@ let ProjectController = ProjectController_1 = class ProjectController {
         if (sandboxId) {
             try {
                 const fromSandbox = await this.e2b.readFiles(sandboxId, {
-                    maxFiles: null,
+                    maxFiles: SANDBOX_READ_MAX_FILES,
                     excludePrefixes: ['node_modules/'],
                 });
                 sandboxFiles = { ...sandboxFiles, ...fromSandbox.files };
@@ -154,14 +162,37 @@ let ProjectController = ProjectController_1 = class ProjectController {
         if (aiWebsiteContent) {
             filteredFiles['ai-website.json'] = aiWebsiteContent;
         }
+        const totalBytes = Object.values(filteredFiles).reduce((sum, content) => sum + contentBytes(content), 0);
+        if (totalBytes > PROJECT_SAVE_MAX_BYTES) {
+            throw new common_1.PayloadTooLargeException({
+                success: false,
+                error: `Project is too large to save (${Math.ceil(totalBytes / 1024 / 1024)}MB exceeds the ${Math.floor(PROJECT_SAVE_MAX_BYTES / 1024 / 1024)}MB limit).`,
+            });
+        }
+        const limit = (0, concurrency_1.pLimit)(FILE_OP_CONCURRENCY);
         let uploaded = 0;
-        for (const [path, content] of Object.entries(filteredFiles)) {
+        await Promise.all(Object.entries(filteredFiles).map(([path, content]) => limit(async () => {
             const ok = await this.storage.uploadFile(user.id, projectId, path, content);
             if (ok)
                 uploaded++;
-        }
+        })));
+        const warnings = [];
         const zip = new jszip_1.default();
+        let zipBytes = 0;
         for (const [path, content] of Object.entries(filteredFiles)) {
+            const size = contentBytes(content);
+            if (size > ZIP_FILE_MAX_BYTES) {
+                this.logger.warn(`Skipping oversized file in project zip: ${path} (${size} bytes)`);
+                warnings.push(`File '${path}' was saved but excluded from the downloadable zip because it exceeds 5MB.`);
+                continue;
+            }
+            zipBytes += size;
+            if (zipBytes > PROJECT_SAVE_MAX_BYTES) {
+                throw new common_1.PayloadTooLargeException({
+                    success: false,
+                    error: `Project is too large to zip (${Math.floor(PROJECT_SAVE_MAX_BYTES / 1024 / 1024)}MB limit).`,
+                });
+            }
             zip.file(path, content);
         }
         const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
@@ -176,27 +207,29 @@ let ProjectController = ProjectController_1 = class ProjectController {
             zipPath,
             zipUploaded: true,
             dbSynced: true,
-            warnings: [],
+            warnings,
         };
     }
     async openProject(user, body) {
         if (!body.projectId || !body.targetSandboxId) {
             throw new common_1.HttpException({ success: false, error: 'projectId and targetSandboxId required' }, common_1.HttpStatus.BAD_REQUEST);
         }
+        const targetSandboxId = body.targetSandboxId;
         const snapshot = await this.storage.downloadLatest(user.id, body.projectId);
         if (!snapshot) {
             throw new common_1.HttpException({ success: false, error: 'Project snapshot not found in storage. Save the project first.' }, common_1.HttpStatus.NOT_FOUND);
         }
         const sandboxFiles = snapshot?.sandboxFiles ?? {};
         const forbiddenPrefixes = ['node_modules/'];
+        const limit = (0, concurrency_1.pLimit)(FILE_OP_CONCURRENCY);
         let restored = 0;
-        for (const [path, content] of Object.entries(sandboxFiles)) {
-            if (forbiddenPrefixes.some((prefix) => path.startsWith(prefix)))
-                continue;
-            const ok = await this.e2b.writeFile(body.targetSandboxId, path, content);
+        await Promise.all(Object.entries(sandboxFiles)
+            .filter(([path]) => !forbiddenPrefixes.some((prefix) => path.startsWith(prefix)))
+            .map(([path, content]) => limit(async () => {
+            const ok = await this.e2b.writeFile(targetSandboxId, path, content);
             if (ok)
                 restored++;
-        }
+        })));
         const warnings = [];
         const restoredPaths = Object.keys(sandboxFiles);
         const hasPackageJson = restoredPaths.includes('package.json');

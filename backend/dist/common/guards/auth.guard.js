@@ -8,14 +8,21 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AuthGuard_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthGuard = void 0;
 const common_1 = require("@nestjs/common");
 const supabase_service_1 = require("../../lib/supabase.service");
+const supabase_jwt_service_1 = require("../../lib/supabase-jwt.service");
+const redis_service_1 = require("../../lib/redis.service");
 const env_1 = require("../../config/env");
-let AuthGuard = class AuthGuard {
-    constructor(supabase) {
+const PROFILE_CACHE_TTL_SECONDS = 60;
+let AuthGuard = AuthGuard_1 = class AuthGuard {
+    constructor(supabase, redisService) {
         this.supabase = supabase;
+        this.redisService = redisService;
+        this.logger = new common_1.Logger(AuthGuard_1.name);
+        this.jwtService = new supabase_jwt_service_1.SupabaseJwtService(supabase);
     }
     async canActivate(context) {
         const req = context.switchToHttp().getRequest();
@@ -23,19 +30,42 @@ let AuthGuard = class AuthGuard {
         if (!token) {
             throw new common_1.UnauthorizedException({ success: false, error: 'Unauthorized' });
         }
-        const { data, error } = await this.supabase.admin.auth.getUser(token);
-        if (error || !data.user) {
+        const user = await this.jwtService.verifyAccessToken(token);
+        if (!user) {
             throw new common_1.UnauthorizedException({ success: false, error: 'Invalid session' });
+        }
+        const profileExists = await this.checkProfileExists(user.id);
+        if (!profileExists) {
+            throw new common_1.UnauthorizedException({ success: false, error: 'User no longer exists' });
+        }
+        req.user = user;
+        return true;
+    }
+    async checkProfileExists(userId) {
+        const cacheKey = `auth:profile:${userId}`;
+        try {
+            const cached = await this.redisService.getClient().get(cacheKey);
+            if (cached) {
+                return true;
+            }
+        }
+        catch (err) {
+            this.logger.warn(`Profile cache read failed: ${err instanceof Error ? err.message : err}`);
         }
         const { data: profile, error: profileError } = await this.supabase.admin
             .from('users')
             .select('id')
-            .eq('id', data.user.id)
+            .eq('id', userId)
             .maybeSingle();
         if (profileError || !profile) {
-            throw new common_1.UnauthorizedException({ success: false, error: 'User no longer exists' });
+            return false;
         }
-        req.user = data.user;
+        try {
+            await this.redisService.getClient().set(cacheKey, '1', 'EX', PROFILE_CACHE_TTL_SECONDS);
+        }
+        catch (err) {
+            this.logger.warn(`Profile cache write failed: ${err instanceof Error ? err.message : err}`);
+        }
         return true;
     }
     extractToken(req) {
@@ -57,8 +87,9 @@ let AuthGuard = class AuthGuard {
     }
 };
 exports.AuthGuard = AuthGuard;
-exports.AuthGuard = AuthGuard = __decorate([
+exports.AuthGuard = AuthGuard = AuthGuard_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [supabase_service_1.SupabaseService])
+    __metadata("design:paramtypes", [supabase_service_1.SupabaseService,
+        redis_service_1.RedisService])
 ], AuthGuard);
 //# sourceMappingURL=auth.guard.js.map

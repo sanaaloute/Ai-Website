@@ -7,7 +7,7 @@ This project uses [Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate
 Add the **direct** Supabase Postgres connection string to your backend environment:
 
 ```bash
-# backend-nestjs/.env or root .env (loaded by docker-compose.yaml)
+# backend/.env or root .env (loaded by docker-compose.yaml)
 DATABASE_URL=postgresql://postgres:[PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres
 ```
 
@@ -16,7 +16,7 @@ Use the direct URL (port `5432`), **not** the connection pooler URL, for migrati
 ## Local workflow
 
 ```bash
-cd backend-nestjs
+cd backend
 
 # Generate Prisma Client after pulling the repo or changing the schema
 npm run prisma:generate
@@ -43,7 +43,7 @@ So after each deploy, the container will apply any pending migrations and then s
 If your Supabase project already has the tables from the legacy SQL files, mark the initial migration as already applied instead of letting Prisma try to recreate the tables:
 
 ```bash
-cd backend-nestjs
+cd backend
 npx prisma migrate resolve --applied 20250630000000_init
 ```
 
@@ -64,7 +64,7 @@ Or deploy with Docker Compose — the container will run this for you.
 Migrations live in:
 
 ```
-backend-nestjs/prisma/migrations/
+backend/prisma/migrations/
 ```
 
 The initial migration (`20250630000000_init`) creates:
@@ -83,7 +83,7 @@ It also installs the Supabase Auth sync trigger that keeps `public.users` in syn
 
 ## Adding a new table or column
 
-1. Edit `backend-nestjs/prisma/schema.prisma`.
+1. Edit `backend/prisma/schema.prisma`.
 2. Run:
    ```bash
    npm run prisma:migrate

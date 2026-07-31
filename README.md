@@ -8,12 +8,12 @@ AI-native application builder. Users describe an app in natural language; AI-Web
 ai-website-project/
 ├── frontend/          # Next.js 16 user-facing app (builder, landing, projects, billing)
 ├── admin/             # Next.js 16 admin dashboard (users, subscriptions, generations)
-└── backend-nestjs/    # NestJS 11 API gateway (AI, sandboxes, jobs, billing, auth)
+└── backend/    # NestJS 11 API gateway (AI, sandboxes, jobs, billing, auth)
 ```
 
 ## Stack
 
-- **Frontend / Admin**: Next.js 16, React 18, TypeScript, Tailwind CSS, shadcn/ui
+- **Frontend / Admin**: Next.js 16, React 18 (frontend) / React 19 (admin), TypeScript, Tailwind CSS, shadcn/ui
 - **Backend**: NestJS 11, BullMQ/Redis, Supabase (Postgres + Auth), E2B sandboxes
 - **AI Gateway**: OpenAI-compatible provider via `AI_BASE_URL` / `AI_API_KEY`
 - **Deployment**: OpenHost (not Vercel)
@@ -22,7 +22,7 @@ ai-website-project/
 
 1. Copy and fill environment variables:
    ```bash
-   cp backend-nestjs/.env.example backend-nestjs/.env
+   cp backend/.env.example backend/.env
    # plus any frontend/admin .env.local files
    ```
 2. Start Redis (required for queues and sandbox state).
@@ -39,7 +39,7 @@ ai-website-project/
    cd admin && npm install && npm run dev
    ```
 
-See `backend-nestjs/README.md`, `backend-nestjs/API.md`, and `backend-nestjs/ADMIN_API.md` for detailed endpoint and deployment guidance.
+See `backend/README.md`, `backend/API.md`, and `backend/ADMIN_API.md` for detailed endpoint and deployment guidance.
 
 ## Authentication
 
@@ -61,7 +61,7 @@ Frontend and admin requests must use `credentials: 'include'`. The backend still
 
 ## Docs
 
-- [`backend-nestjs/API.md`](backend-nestjs/API.md) — user/app API reference
-- [`backend-nestjs/ADMIN_API.md`](backend-nestjs/ADMIN_API.md) — admin API reference
-- [`backend-nestjs/README.md`](backend-nestjs/README.md) — backend deployment guide
+- [`backend/API.md`](backend/API.md) — user/app API reference
+- [`backend/ADMIN_API.md`](backend/ADMIN_API.md) — admin API reference
+- [`backend/README.md`](backend/README.md) — backend deployment guide
 - [`API_DEPLOYMENT_GUIDE.md`](API_DEPLOYMENT_GUIDE.md) — legacy deployment notes

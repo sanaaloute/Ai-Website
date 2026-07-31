@@ -12,16 +12,19 @@ var AdminAgentService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminAgentService = void 0;
 const common_1 = require("@nestjs/common");
+const crypto_1 = require("crypto");
 const supabase_service_1 = require("../../lib/supabase.service");
 const sandbox_state_service_1 = require("../../lib/sandbox-state.service");
 const e2b_service_1 = require("../../lib/e2b.service");
+const prisma_service_1 = require("../../lib/prisma.service");
 const agent_job_service_1 = require("../job-queue/agent-job.service");
 let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
-    constructor(supabase, agentJobService, sandboxState, e2b) {
+    constructor(supabase, agentJobService, sandboxState, e2b, prisma) {
         this.supabase = supabase;
         this.agentJobService = agentJobService;
         this.sandboxState = sandboxState;
         this.e2b = e2b;
+        this.prisma = prisma;
         this.logger = new common_1.Logger(AdminAgentService_1.name);
     }
     async getGenerations(query) {
@@ -128,6 +131,39 @@ let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
     async getQueueMetrics() {
         return this.agentJobService.getQueueMetrics();
     }
+    async getDeadJobs(query) {
+        const rawLimit = query.limit ?? 20;
+        const rawOffset = query.offset ?? 0;
+        const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 20;
+        const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+        const [rows, total] = await Promise.all([
+            this.prisma.agent_dead_jobs.findMany({
+                orderBy: { failed_at: 'desc' },
+                take: limit,
+                skip: offset,
+            }),
+            this.prisma.agent_dead_jobs.count(),
+        ]);
+        return {
+            data: rows,
+            total,
+            limit,
+            offset,
+        };
+    }
+    async requeueDeadJob(id) {
+        const dead = await this.prisma.agent_dead_jobs.findUnique({ where: { id } });
+        if (!dead) {
+            throw new common_1.NotFoundException('Dead job not found');
+        }
+        const job = await this.agentJobService.enqueue(dead.payload, (0, crypto_1.randomUUID)());
+        await this.prisma.agent_dead_jobs.update({
+            where: { id },
+            data: { requeued_at: new Date() },
+        });
+        this.logger.log(`Requeued dead job ${dead.job_id} as job ${job.id}`);
+        return { success: true, jobId: job.id };
+    }
     async getSandboxInventory() {
         const infos = await this.sandboxState.listSandboxInfos();
         const now = Date.now();
@@ -164,6 +200,7 @@ exports.AdminAgentService = AdminAgentService = AdminAgentService_1 = __decorate
     __metadata("design:paramtypes", [supabase_service_1.SupabaseService,
         agent_job_service_1.AgentJobService,
         sandbox_state_service_1.SandboxStateService,
-        e2b_service_1.E2BService])
+        e2b_service_1.E2BService,
+        prisma_service_1.PrismaService])
 ], AdminAgentService);
 //# sourceMappingURL=admin-agent.service.js.map

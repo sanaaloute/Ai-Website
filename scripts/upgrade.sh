@@ -69,6 +69,13 @@ if ! docker compose run --rm --no-deps -T backend npx prisma migrate deploy; the
 MSG
   exit 1
 fi
+
+# One-shot (idempotent): encrypt any legacy plaintext LLM provider keys.
+# Non-fatal: legacy rows remain readable and self-heal on next read.
+log "Encrypting legacy plaintext provider keys (idempotent)..."
+if ! docker compose run --rm --no-deps -T backend node scripts/encrypt-provider-keys.mjs; then
+  log "WARNING: provider-key encryption pass failed; legacy keys still work and are re-encrypted on next read."
+fi
 ok "Migrations applied."
 
 docker compose up -d --remove-orphans

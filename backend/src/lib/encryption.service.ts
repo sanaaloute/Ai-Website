@@ -20,6 +20,12 @@ export class EncryptionService {
       }
       this.key = buf;
     } else {
+      if (env().nodeEnv === 'production') {
+        throw new Error(
+          'TOKEN_ENCRYPTION_KEY is not set. Refusing to derive an encryption key from ' +
+            'ADMIN_JWT_SECRET in production; set a dedicated TOKEN_ENCRYPTION_KEY.',
+        );
+      }
       this.logger.warn(
         'TOKEN_ENCRYPTION_KEY is not set; falling back to a key derived from ADMIN_JWT_SECRET. ' +
           'Set a dedicated TOKEN_ENCRYPTION_KEY in production.',

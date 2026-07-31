@@ -1,6 +1,7 @@
 import { SupabaseService } from "../../lib/supabase.service";
 import { SandboxStateService } from "../../lib/sandbox-state.service";
 import { E2BService } from "../../lib/e2b.service";
+import { PrismaService } from "../../lib/prisma.service";
 import { AgentJobService } from "../job-queue/agent-job.service";
 export interface GenerationsQuery {
     page?: number;
@@ -28,8 +29,9 @@ export declare class AdminAgentService {
     private readonly agentJobService;
     private readonly sandboxState;
     private readonly e2b;
+    private readonly prisma;
     private readonly logger;
-    constructor(supabase: SupabaseService, agentJobService: AgentJobService, sandboxState: SandboxStateService, e2b: E2BService);
+    constructor(supabase: SupabaseService, agentJobService: AgentJobService, sandboxState: SandboxStateService, e2b: E2BService, prisma: PrismaService);
     getGenerations(query: GenerationsQuery): Promise<{
         data: GenerationRow[];
         total: number;
@@ -65,6 +67,29 @@ export declare class AdminAgentService {
             projectId?: string;
             progress: number;
         }>;
+    }>;
+    getDeadJobs(query: {
+        limit?: number;
+        offset?: number;
+    }): Promise<{
+        data: {
+            error: string;
+            id: string;
+            job_id: string;
+            queue: string;
+            payload: import(".prisma/client/runtime/client").JsonValue;
+            stack: string | null;
+            attempts_made: number;
+            failed_at: Date;
+            requeued_at: Date | null;
+        }[];
+        total: number;
+        limit: number;
+        offset: number;
+    }>;
+    requeueDeadJob(id: string): Promise<{
+        success: boolean;
+        jobId: string | undefined;
     }>;
     getSandboxInventory(): Promise<{
         total: number;

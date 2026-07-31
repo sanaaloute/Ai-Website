@@ -1,5 +1,6 @@
 import { SupabaseService } from "../../lib/supabase.service";
 import { AiGatewayService } from "../../lib/ai-gateway.service";
+import { EncryptionService } from "../../lib/encryption.service";
 import { AiCredential, ProviderId } from "../../lib/llm-providers";
 export interface ProviderKeyView {
     provider: ProviderId;
@@ -12,9 +13,12 @@ export interface ProviderKeysState {
 export declare class ProviderKeysService {
     private readonly supabase;
     private readonly ai;
+    private readonly encryption;
     private readonly logger;
-    constructor(supabase: SupabaseService, ai: AiGatewayService);
+    constructor(supabase: SupabaseService, ai: AiGatewayService, encryption: EncryptionService);
     private fetchRows;
+    private unwrapKey;
+    private reencryptLegacyRow;
     private getActiveProvider;
     private fetchLegacyKey;
     listKeys(userId: string): Promise<ProviderKeysState>;

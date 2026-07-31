@@ -31,6 +31,7 @@ const rate_limit_service_1 = require("../../common/guards/rate-limit.service");
 const rate_limit_guard_1 = require("../../common/guards/rate-limit.guard");
 const WORKDIR = '/home/user/app';
 const ai_helper_dto_1 = require("./dto/ai-helper.dto");
+const agent_stream_dto_1 = require("./dto/agent-stream.dto");
 function sseInit(res) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -506,7 +507,7 @@ __decorate([
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:paramtypes", [Object, agent_stream_dto_1.AgentStreamDto]),
     __metadata("design:returntype", Promise)
 ], AgentController.prototype, "agentStream", null);
 __decorate([

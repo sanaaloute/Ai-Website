@@ -4,6 +4,7 @@ import { E2BService } from "../../lib/e2b.service";
 import { StorageService } from "../../lib/storage.service";
 import { IdempotencyService } from "../../lib/idempotency.service";
 import { EntitlementsService } from "../billing/entitlements.service";
+import { InstallPackagesDto, RenameSandboxFileDto, RunCommandDto, WriteSandboxFileDto } from './dto/sandbox.dto';
 export declare class SandboxController {
     private readonly e2b;
     private readonly storage;
@@ -11,7 +12,7 @@ export declare class SandboxController {
     private readonly entitlements;
     private readonly logger;
     constructor(e2b: E2BService, storage: StorageService, idempotency: IdempotencyService, entitlements: EntitlementsService);
-    createAiSandbox(user: User | undefined, body: {
+    createAiSandbox(user: User, body: {
         projectName?: string;
         skipSetup?: boolean;
         idempotencyKey?: string;
@@ -77,10 +78,7 @@ export declare class SandboxController {
         success: boolean;
         message: string;
     }>;
-    runCommand(body: {
-        sandboxId?: string;
-        command?: string;
-    }): Promise<{
+    runCommand(body: RunCommandDto): Promise<{
         success: boolean;
         output: string;
         error: string;
@@ -92,19 +90,11 @@ export declare class SandboxController {
         path: string;
         content: string | null;
     }>;
-    writeSandboxFile(body: {
-        sandboxId?: string;
-        path?: string;
-        content?: string;
-    }): Promise<{
+    writeSandboxFile(body: WriteSandboxFileDto): Promise<{
         success: boolean;
         path: string;
     }>;
-    renameSandboxFile(body: {
-        sandboxId?: string;
-        path?: string;
-        newPath?: string;
-    }): Promise<{
+    renameSandboxFile(body: RenameSandboxFileDto): Promise<{
         success: boolean;
         oldPath: string;
         newPath: string;
@@ -113,10 +103,7 @@ export declare class SandboxController {
         success: boolean;
         path: string;
     }>;
-    installPackages(body: {
-        sandboxId?: string;
-        packages?: string[];
-    }, res: Response): Promise<void>;
+    installPackages(body: InstallPackagesDto, res: Response): Promise<void>;
     getSandboxFiles(sandboxId: string, maxFiles?: string): Promise<{
         files: Record<string, string>;
         structure: string;

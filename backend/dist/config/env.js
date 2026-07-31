@@ -33,6 +33,20 @@ function buildEnv() {
     if (!paddleApiKey)
         logger.warn('Paddle disabled: PADDLE_API_KEY not set (billing off)');
     const redisUrl = requireEnv('REDIS_URL');
+    const nodeEnv = getEnv('NODE_ENV') ?? 'development';
+    const adminJwtSecret = getEnv('ADMIN_JWT_SECRET') ?? 'change-me-in-production';
+    const tokenEncryptionKey = getEnv('TOKEN_ENCRYPTION_KEY');
+    if (nodeEnv === 'production') {
+        if (!tokenEncryptionKey) {
+            throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (integration tokens / provider keys are encrypted with it)');
+        }
+        if (!getEnv('ADMIN_JWT_SECRET') || adminJwtSecret === 'change-me-in-production') {
+            throw new Error('ADMIN_JWT_SECRET must be set to a strong secret in production (the default is not safe)');
+        }
+        if (!getEnv('DATABASE_URL')) {
+            throw new Error('DATABASE_URL must be set in production');
+        }
+    }
     const vercelToken = getEnv('VERCEL_TOKEN');
     const vercelTeamId = getEnv('VERCEL_TEAM_ID') ?? '';
     const deployProvider = (getEnv('DEPLOY_PROVIDER') ?? 'vercel');
@@ -59,7 +73,7 @@ function buildEnv() {
         paddlePrices[key] = getEnv(`PADDLE_PRICE_${key}`, [`NEXT_PUBLIC_PADDLE_PRICE_${key}`]);
     }
     return {
-        nodeEnv: getEnv('NODE_ENV') ?? 'development',
+        nodeEnv,
         port: parseInt(getEnv('PORT') ?? getEnv('APP_PORT') ?? '4000', 10),
         host: getEnv('APP_HOST') ?? '0.0.0.0',
         frontendOrigin: getEnv('FRONTEND_ORIGIN') ?? getEnv('CORS_ORIGINS') ?? getEnv('APP_URL') ?? 'http://localhost:3000',
@@ -119,11 +133,12 @@ function buildEnv() {
         coolifyUrl: getEnv('COOLIFY_URL') ?? '',
         coolifyToken: getEnv('COOLIFY_TOKEN') ?? '',
         morphApiKey: getEnv('MORPH_API_KEY') ?? '',
-        adminJwtSecret: getEnv('ADMIN_JWT_SECRET') ?? 'change-me-in-production',
+        adminJwtSecret,
         adminJwtAlgorithm: getEnv('ADMIN_JWT_ALGORITHM') ?? 'HS256',
         adminJwtExpiryMinutes: parseInt(getEnv('ADMIN_JWT_EXPIRY_MINUTES') ?? '1440', 10),
         adminRegistrationSecret: getEnv('ADMIN_REGISTRATION_SECRET') ?? '',
-        tokenEncryptionKey: getEnv('TOKEN_ENCRYPTION_KEY'),
+        tokenEncryptionKey,
+        allowDevStubs: (getEnv('ALLOW_DEV_STUBS') ?? 'false') === 'true',
         redisUrl,
         accessTokenCookieName: getEnv('ACCESS_TOKEN_COOKIE_NAME') ?? 'lc_access_token',
         refreshTokenCookieName: getEnv('REFRESH_TOKEN_COOKIE_NAME') ?? 'lc_refresh_token',

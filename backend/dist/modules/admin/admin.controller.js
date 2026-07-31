@@ -83,6 +83,15 @@ let AdminController = class AdminController {
     getQueueMetrics() {
         return this.adminAgentService.getQueueMetrics();
     }
+    getDeadJobs(limit, offset) {
+        return this.adminAgentService.getDeadJobs({
+            limit: limit !== undefined ? parseInt(limit, 10) : undefined,
+            offset: offset !== undefined ? parseInt(offset, 10) : undefined,
+        });
+    }
+    requeueDeadJob(id) {
+        return this.adminAgentService.requeueDeadJob(id);
+    }
     getSandboxInventory() {
         return this.adminAgentService.getSandboxInventory();
     }
@@ -233,6 +242,23 @@ __decorate([
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)
 ], AdminController.prototype, "getQueueMetrics", null);
+__decorate([
+    (0, common_1.Get)('queue/dlq'),
+    (0, common_1.UseGuards)(admin_guard_1.AdminAuthGuard),
+    __param(0, (0, common_1.Query)('limit')),
+    __param(1, (0, common_1.Query)('offset')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String]),
+    __metadata("design:returntype", void 0)
+], AdminController.prototype, "getDeadJobs", null);
+__decorate([
+    (0, common_1.Post)('queue/dlq/:id/requeue'),
+    (0, common_1.UseGuards)(admin_guard_1.AdminAuthGuard),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], AdminController.prototype, "requeueDeadJob", null);
 __decorate([
     (0, common_1.Get)('sandboxes'),
     (0, common_1.UseGuards)(admin_guard_1.AdminAuthGuard),

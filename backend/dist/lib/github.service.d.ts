@@ -30,6 +30,8 @@ export interface PushResult {
 export declare class GithubService {
     private readonly logger;
     get configured(): boolean;
+    private get devStubsAllowed();
+    private assertConfiguredOrStub;
     authorizeUrl(state: string, next?: string): string;
     exchangeCode(code: string): Promise<TokenPair | null>;
     refreshAccessToken(refreshToken: string): Promise<TokenPair | null>;

@@ -1757,7 +1757,7 @@ OAuth callback. Exchanges code for token and sets cookie.
 - `state` (required)
 
 **Response `307 Temporary Redirect`**
-- Sets `github_access` cookie.
+- Persists the GitHub tokens encrypted in the database (no token cookies are set).
 - Redirects to `next` or `/`.
 
 ---
@@ -1768,7 +1768,7 @@ Check whether GitHub is connected.
 
 | Attribute | Value |
 |-----------|-------|
-| **Auth** | None (reads cookie) |
+| **Auth** | Required (session cookie) |
 
 **Response `200 OK`**
 ```json
@@ -1786,7 +1786,7 @@ Push files to GitHub.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **Extra Auth** | `github_access` cookie required |
+| **Extra Auth** | GitHub account connected (tokens read from the encrypted DB copy) |
 | **Content-Type** | `application/json` |
 
 **Request Body**

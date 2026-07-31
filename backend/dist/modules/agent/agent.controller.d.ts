@@ -10,6 +10,7 @@ import { AgentJobService, AgentSessionData } from "../job-queue/agent-job.servic
 import { IdempotencyService } from "../../lib/idempotency.service";
 import { RateLimitService } from "../../common/guards/rate-limit.service";
 import { ChatDto, AnalyzeEditIntentDto, CodeComponentDto, CodePageDto, DesignTokensDto, SummarizeSpecDto, UiUxBlueprintDto, FilePlanDto } from './dto/ai-helper.dto';
+import { AgentStreamDto } from './dto/agent-stream.dto';
 export declare class AgentController {
     private readonly ai;
     private readonly e2b;
@@ -37,7 +38,7 @@ export declare class AgentController {
             state: string;
         } | null;
     }>;
-    agentStream(user: User, body: Record<string, unknown>): Promise<{
+    agentStream(user: User, body: AgentStreamDto): Promise<{
         success: boolean;
         jobId: string | undefined;
         status: string;

@@ -9,7 +9,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppModule = void 0;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
+const core_1 = require("@nestjs/core");
 const core_module_1 = require("./lib/core.module");
+const global_rate_limit_guard_1 = require("./common/guards/global-rate-limit.guard");
 const agent_module_1 = require("./modules/agent/agent.module");
 const sandbox_module_1 = require("./modules/sandbox/sandbox.module");
 const e2b_module_1 = require("./modules/e2b/e2b.module");
@@ -46,6 +48,9 @@ exports.AppModule = AppModule = __decorate([
             pocketbase_module_1.PocketbaseModule,
             job_queue_module_1.JobQueueModule,
             templates_module_1.TemplatesModule,
+        ],
+        providers: [
+            { provide: core_1.APP_GUARD, useClass: global_rate_limit_guard_1.GlobalRateLimitGuard },
         ],
     })
 ], AppModule);

@@ -22,7 +22,7 @@ export declare class IntegrationController {
     private cookieOptions;
     authorize(next: string, res: Response): void;
     callback(code: string, state: string, req: Request, res: Response): Promise<void | Response<any, Record<string, any>>>;
-    githubStatus(user: User, req: Request, res: Response): Promise<Response<any, Record<string, any>>>;
+    githubStatus(user: User, res: Response): Promise<Response<any, Record<string, any>>>;
     githubPush(user: User, body: {
         repoName?: string;
         files?: Array<{
@@ -30,7 +30,7 @@ export declare class IntegrationController {
             content: string;
         }>;
         aiWebsiteProjectId?: string;
-    }, req: Request, res: Response): Promise<import("@/lib/github.service").PushResult>;
+    }): Promise<import("@/lib/github.service").PushResult>;
     githubDisconnect(user: User, res: Response): Promise<{
         success: boolean;
         disconnected: boolean;
@@ -47,7 +47,7 @@ export declare class IntegrationController {
         customDomain?: string;
         projectId?: string;
         idempotencyKey?: string;
-    }, req: Request, res: Response): Promise<import("../../lib/deploy/deploy.types").DeployResult>;
+    }): Promise<import("../../lib/deploy/deploy.types").DeployResult>;
     vercelStatus(deploymentUuid: string, appUuid: string): Promise<Record<string, unknown>>;
     connectUserSupabase(user: User, sandboxId: string, body: {
         supabaseUrl?: string;
