@@ -12,6 +12,7 @@ const common_1 = require("@nestjs/common");
 const env_1 = require("../../../config/env");
 const llm_providers_1 = require("../../../lib/llm-providers");
 const DEFAULT_ALLOWED_MODELS = ['kimi-k2.5', 'qwen-max'];
+const VALID_ROLES = new Set(['reasoning', 'code', 'review', 'fast']);
 const NODE_ROLE_MAP = {
     coordinator: 'reasoning',
     analyzer: 'reasoning',
@@ -20,7 +21,11 @@ const NODE_ROLE_MAP = {
     planner: 'reasoning',
     pre_flight_validator: 'reasoning',
     executor: 'code',
-    reviewer: 'review',
+    reviewer: 'fast',
+    verification: 'fast',
+    file_state_tracker: 'fast',
+    type_checker: 'fast',
+    increment_retry: 'fast',
     visual_qa: 'review',
     functional_qa: 'review',
     a11y_reviewer: 'review',
@@ -29,7 +34,6 @@ const NODE_ROLE_MAP = {
     debugger: 'code',
     answer_generator: 'reasoning',
     database_initializer: 'code',
-    type_checker: 'code',
     chat: 'reasoning',
     analyze_edit_intent: 'reasoning',
     code_component: 'code',
@@ -44,9 +48,38 @@ let ModelResolverService = ModelResolverService_1 = class ModelResolverService {
     constructor() {
         this.logger = new common_1.Logger(ModelResolverService_1.name);
         this.warned = new Set();
+        this.nodeRoleOverrides = null;
+    }
+    roleFor(nodeType) {
+        if (!this.nodeRoleOverrides) {
+            this.nodeRoleOverrides = {};
+            const raw = process.env.AGENT_NODE_ROLES;
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        for (const [node, role] of Object.entries(parsed)) {
+                            if (VALID_ROLES.has(role)) {
+                                this.nodeRoleOverrides[node] = role;
+                            }
+                            else {
+                                this.logger.warn(`AGENT_NODE_ROLES: ignoring invalid role "${String(role)}" for node "${node}" (valid: reasoning, code, review, fast)`);
+                            }
+                        }
+                    }
+                    else {
+                        this.logger.warn('AGENT_NODE_ROLES must be a JSON object mapping node names to roles — ignoring it');
+                    }
+                }
+                catch (e) {
+                    this.logger.warn(`Could not parse AGENT_NODE_ROLES as JSON — ignoring it: ${e instanceof Error ? e.message : String(e)}`);
+                }
+            }
+        }
+        return this.nodeRoleOverrides[nodeType] ?? NODE_ROLE_MAP[nodeType] ?? 'reasoning';
     }
     resolveSequence(nodeType, providerId) {
-        const role = NODE_ROLE_MAP[nodeType] ?? 'reasoning';
+        const role = this.roleFor(nodeType);
         if (providerId) {
             const models = (0, llm_providers_1.providerModels)(providerId);
             return role === 'fast' ? [...models].reverse() : models;
@@ -81,7 +114,7 @@ let ModelResolverService = ModelResolverService_1 = class ModelResolverService {
         return this.resolveSequence(nodeType, providerId)[0] ?? (0, env_1.env)().aiDefaultModel;
     }
     generationParams(nodeType) {
-        const role = NODE_ROLE_MAP[nodeType] ?? 'reasoning';
+        const role = this.roleFor(nodeType);
         const e = (0, env_1.env)();
         const temperature = {
             reasoning: e.aiTempReasoning,

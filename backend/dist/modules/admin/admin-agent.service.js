@@ -64,6 +64,12 @@ let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
             startedAt: r.started_at,
             completedAt: r.completed_at,
             createdAt: r.created_at,
+            retryCount: r.retry_count,
+            durationMs: r.duration_ms,
+            modelsUsed: r.models_used,
+            promptTokens: r.prompt_tokens != null ? Number(r.prompt_tokens) : null,
+            completionTokens: r.completion_tokens != null ? Number(r.completion_tokens) : null,
+            totalTokens: r.total_tokens != null ? Number(r.total_tokens) : null,
         }));
         return {
             data: rows,
@@ -77,7 +83,7 @@ let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
         const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
         const { data: rows, error } = await this.supabase.admin
             .from('project_generations')
-            .select('status, workflow, started_at, completed_at, created_at')
+            .select('status, workflow, started_at, completed_at, created_at, retry_count, node_stats, duration_ms, total_tokens')
             .gte('created_at', thirtyDaysAgo);
         if (error) {
             this.logger.error(`getGenerationMetrics error: ${error.message}`);
@@ -119,6 +125,61 @@ let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
             if (r.status === 'failed')
                 dailyCounts[key].failed++;
         }
+        const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'budget_exhausted']);
+        const createdSince = (ms) => (rows ?? []).filter((r) => new Date(r.created_at).getTime() >= now.getTime() - ms);
+        const successRateFor = (list) => {
+            const terminal = (list ?? []).filter((r) => TERMINAL_STATUSES.has(r.status));
+            if (terminal.length === 0)
+                return null;
+            const succeeded = terminal.filter((r) => r.status === 'completed').length;
+            return Math.round((succeeded / terminal.length) * 1000) / 10;
+        };
+        const durations = [];
+        let tokenSum = 0;
+        let tokenCount = 0;
+        let retriedCount = 0;
+        const nodeAgg = {};
+        for (const r of rows ?? []) {
+            const duration = typeof r.duration_ms === 'number' && r.duration_ms > 0
+                ? r.duration_ms
+                : r.started_at && r.completed_at
+                    ? new Date(r.completed_at).getTime() - new Date(r.started_at).getTime()
+                    : null;
+            if (duration !== null && duration > 0)
+                durations.push(duration);
+            const tokens = Number(r.total_tokens ?? 0);
+            if (tokens > 0) {
+                tokenSum += tokens;
+                tokenCount++;
+            }
+            if ((r.retry_count ?? 0) > 0)
+                retriedCount++;
+            const stats = r.node_stats;
+            if (stats && typeof stats === 'object') {
+                for (const [node, s] of Object.entries(stats)) {
+                    const agg = (nodeAgg[node] ??= { attempts: 0, failures: 0 });
+                    agg.attempts += s?.attempts ?? 0;
+                    agg.failures += s?.failures ?? 0;
+                }
+            }
+        }
+        durations.sort((a, b) => a - b);
+        const avgDurationMs = durations.length
+            ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+            : 0;
+        const p95DurationMs = durations.length
+            ? durations[Math.min(durations.length - 1, Math.ceil(0.95 * durations.length) - 1)]
+            : 0;
+        const topFailingNodes = Object.entries(nodeAgg)
+            .map(([node, v]) => ({
+            node,
+            attempts: v.attempts,
+            failures: v.failures,
+            failureRate: v.attempts > 0 ? Math.round((v.failures / v.attempts) * 1000) / 10 : 0,
+        }))
+            .filter((n) => n.failures > 0)
+            .sort((a, b) => b.failures - a.failures)
+            .slice(0, 10);
         return {
             total,
             completed,
@@ -126,6 +187,15 @@ let AdminAgentService = AdminAgentService_1 = class AdminAgentService {
             avgDurationSeconds,
             workflowCounts,
             dailyTrend: Object.entries(dailyCounts).map(([date, values]) => ({ date, ...values })),
+            successRate: {
+                last24h: successRateFor(createdSince(24 * 60 * 60 * 1000)),
+                last7d: successRateFor(createdSince(7 * 24 * 60 * 60 * 1000)),
+            },
+            avgDurationMs,
+            p95DurationMs,
+            avgTotalTokens: tokenCount > 0 ? Math.round(tokenSum / tokenCount) : 0,
+            retryRate: total > 0 ? Math.round((retriedCount / total) * 1000) / 10 : 0,
+            topFailingNodes,
         };
     }
     async getQueueMetrics() {

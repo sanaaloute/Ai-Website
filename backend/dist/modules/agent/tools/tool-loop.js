@@ -7,6 +7,7 @@ const stream_writer_1 = require("./stream-writer");
 const tool_definitions_1 = require("./tool-definitions");
 const tool_executor_1 = require("./tool-executor");
 const cancellation_1 = require("../../../lib/cancellation");
+const context_trimmer_1 = require("../services/context-trimmer");
 function createAgentContext(state, deps) {
     const sandboxProvider = new sandbox_provider_1.SandboxProvider(deps.e2b, state.sandboxId, state.projectId);
     const streamWriter = new stream_writer_1.CallbackStreamWriter((event) => {
@@ -50,6 +51,7 @@ async function runToolLoop(deps, state, buildTools, messages, nodeType, aiCreden
         iteration++;
         (0, cancellation_1.throwIfCancelled)(deps.signal);
         deps.logger.debug(`[${nodeType}] tool loop iteration ${iteration}`);
+        (0, context_trimmer_1.trimToolLoopMessages)(messages);
         const { content, toolCalls, toolResults } = await deps.aiGateway.chatCompletionsWithToolsStream(messages, toolDefinitions, deps.modelResolver.resolveSequence(nodeType), aiCredentials, async (token, kind) => {
             await deps.emit({ type: 'token', data: { content: token, kind } });
         }, async (toolCall) => executeSingleToolCall(toolCall), async (path) => {

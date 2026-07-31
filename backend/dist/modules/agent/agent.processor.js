@@ -31,6 +31,7 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
         this.prisma = prisma;
         this.redis = redis;
         this.logger = new common_1.Logger(AgentProcessor_1.name);
+        this.pendingOutcomes = new Map();
     }
     async process(job) {
         const { userId, sandboxId, projectId, threadId: threadIdParam, resume, resumeReview, chatHistory, prompt } = job.data;
@@ -53,6 +54,11 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
         let cancellationPoller;
         let jobTimeout;
         let jobTimedOut = false;
+        const runStartedAt = Date.now();
+        const nodeStats = {};
+        let lastEventAt = runStartedAt;
+        let lastNode;
+        let budgetExhausted = false;
         try {
             let finalPreviewUrl = null;
             let finalResponse = '';
@@ -76,6 +82,21 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
                         wasCancelled = true;
                         break;
                     }
+                    const eventAt = Date.now();
+                    if (event.type === 'status' && typeof event.data.status === 'string') {
+                        const stage = event.data.status;
+                        const stat = (nodeStats[stage] ??= { attempts: 0, failures: 0, durationMs: 0 });
+                        stat.attempts += 1;
+                        stat.durationMs += eventAt - lastEventAt;
+                        lastNode = stage;
+                    }
+                    if (lastNode && ((event.type === 'review' && event.data.passed === false) || event.type === 'error')) {
+                        nodeStats[lastNode].failures += 1;
+                    }
+                    if (event.data?.budgetExhausted === true) {
+                        budgetExhausted = true;
+                    }
+                    lastEventAt = eventAt;
                     if (event.type === 'preview') {
                         finalPreviewUrl = typeof event.data.url === 'string' ? event.data.url : null;
                     }
@@ -94,6 +115,14 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
                 await publisher(cancelEvent);
                 await publisher(doneEvent);
                 await this.rateLimitService.releaseConcurrentGeneration(userId, job.id);
+                await Promise.allSettled(usageScope.pending);
+                await this.flushGenerationMetrics(threadId, {
+                    status: 'cancelled',
+                    retryCount: job.attemptsMade,
+                    nodeStats,
+                    durationMs: Date.now() - runStartedAt,
+                });
+                this.pendingOutcomes.delete(job.id);
                 this.logger.log(`Agent job ${job.id} cancelled by user`);
                 return { status: 'cancelled' };
             }
@@ -101,7 +130,13 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
                 await this.failJob(job, userId, `Agent job timed out after ${(0, env_1.env)().agentJobTimeoutMs}ms`, publisher);
             }
             await Promise.allSettled(usageScope.pending);
-            await this.flushTokenUsage(threadId);
+            await this.flushGenerationMetrics(threadId, {
+                status: budgetExhausted ? 'budget_exhausted' : 'completed',
+                retryCount: job.attemptsMade,
+                nodeStats,
+                durationMs: Date.now() - runStartedAt,
+            });
+            this.pendingOutcomes.delete(job.id);
             await job.updateProgress({ status: 'completed', previewUrl: finalPreviewUrl, finalResponse });
             await this.rateLimitService.releaseConcurrentGeneration(userId, job.id);
             return { status: 'completed', previewUrl: finalPreviewUrl };
@@ -116,6 +151,13 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
                 ? `Agent job timed out after ${(0, env_1.env)().agentJobTimeoutMs}ms`
                 : e instanceof Error ? e.message : String(e);
             this.logger.error(`Agent job ${job.id} failed: ${message}`);
+            this.pendingOutcomes.set(job.id, {
+                status: budgetExhausted || /\bbudget\b/i.test(message) ? 'budget_exhausted' : 'failed',
+                error: message,
+                retryCount: job.attemptsMade,
+                nodeStats,
+                durationMs: Date.now() - runStartedAt,
+            });
             return await this.failJob(job, userId, message, publisher);
         }
     }
@@ -147,7 +189,14 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
             this.logger.error(`[dlq] agent job ${job.id} dead-lettered after ${job.attemptsMade} attempt(s) ` +
                 `(user ${job.data.userId}, sandbox ${job.data.sandboxId}): ${error.message}`);
             await this.recordDeadJob(job, error);
-            await this.flushTokenUsage(job.data.threadId ?? `agent-job-${job.id}`);
+            const outcome = this.pendingOutcomes.get(job.id) ?? {};
+            this.pendingOutcomes.delete(job.id);
+            await this.flushGenerationMetrics(job.data.threadId ?? `agent-job-${job.id}`, {
+                ...outcome,
+                status: outcome.status ?? (/\bbudget\b/i.test(error.message) ? 'budget_exhausted' : 'failed'),
+                error: outcome.error ?? error.message,
+                retryCount: outcome.retryCount ?? Math.max(0, job.attemptsMade - 1),
+            });
         }
         else {
             this.logger.warn(`Agent job ${job.id} failed on attempt ${job.attemptsMade}/${maxAttempts} — will retry: ${error.message}`);
@@ -171,7 +220,7 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
             this.logger.error(`Failed to record dead job ${job.id}: ${e instanceof Error ? e.message : String(e)}`);
         }
     }
-    async flushTokenUsage(threadId) {
+    async flushGenerationMetrics(threadId, outcome) {
         try {
             const key = `llm:usage:${threadId}`;
             const client = this.redis.getClient();
@@ -179,7 +228,29 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
             const promptTokens = parseInt(hash?.prompt ?? '0', 10) || 0;
             const completionTokens = parseInt(hash?.completion ?? '0', 10) || 0;
             const totalTokens = parseInt(hash?.total ?? '0', 10) || promptTokens + completionTokens;
-            if (totalTokens <= 0)
+            const modelsUsed = typeof hash?.models === 'string' && hash.models
+                ? hash.models.split(',').map((m) => m.trim()).filter(Boolean)
+                : undefined;
+            const data = {};
+            if (totalTokens > 0) {
+                data.prompt_tokens = promptTokens;
+                data.completion_tokens = completionTokens;
+                data.total_tokens = totalTokens;
+            }
+            if (outcome?.status)
+                data.status = outcome.status;
+            if (outcome?.error !== undefined)
+                data.error = outcome.error;
+            if (outcome?.retryCount !== undefined)
+                data.retry_count = outcome.retryCount;
+            if (outcome?.durationMs !== undefined)
+                data.duration_ms = outcome.durationMs;
+            if (outcome?.nodeStats && Object.keys(outcome.nodeStats).length > 0) {
+                data.node_stats = outcome.nodeStats;
+            }
+            if (modelsUsed?.length)
+                data.models_used = modelsUsed;
+            if (Object.keys(data).length === 0)
                 return;
             const generation = await this.prisma.project_generations.findFirst({
                 where: { thread_id: threadId },
@@ -189,20 +260,17 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
             if (generation) {
                 await this.prisma.project_generations.update({
                     where: { id: generation.id },
-                    data: {
-                        prompt_tokens: promptTokens,
-                        completion_tokens: completionTokens,
-                        total_tokens: totalTokens,
-                    },
+                    data,
                 });
             }
             else {
-                this.logger.warn(`flushTokenUsage: no project_generations row for thread ${threadId}`);
+                this.logger.warn(`flushGenerationMetrics: no project_generations row for thread ${threadId}`);
             }
-            await client.del(key);
+            if (totalTokens > 0)
+                await client.del(key);
         }
         catch (e) {
-            this.logger.warn(`flushTokenUsage failed for thread ${threadId}: ${e instanceof Error ? e.message : String(e)}`);
+            this.logger.warn(`flushGenerationMetrics failed for thread ${threadId}: ${e instanceof Error ? e.message : String(e)}`);
         }
     }
     onStalled(job) {

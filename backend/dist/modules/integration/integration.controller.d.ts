@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { User } from "../../types";
 import { GithubService } from "../../lib/github.service";
 import { DeployService } from "../../lib/deploy/deploy.service";
+import { VercelService } from "../../lib/vercel.service";
 import { IntegrationTokenService } from "../../lib/integration-token.service";
 import { E2BService } from "../../lib/e2b.service";
 import { IdempotencyService } from "../../lib/idempotency.service";
@@ -11,6 +12,7 @@ import { EntitlementsService } from "../billing/entitlements.service";
 export declare class IntegrationController {
     private readonly github;
     private readonly deploy;
+    private readonly vercel;
     private readonly tokens;
     private readonly e2b;
     private readonly supabase;
@@ -18,7 +20,7 @@ export declare class IntegrationController {
     private readonly projectService;
     private readonly entitlements;
     private readonly logger;
-    constructor(github: GithubService, deploy: DeployService, tokens: IntegrationTokenService, e2b: E2BService, supabase: SupabaseService, idempotency: IdempotencyService, projectService: ProjectService, entitlements: EntitlementsService);
+    constructor(github: GithubService, deploy: DeployService, vercel: VercelService, tokens: IntegrationTokenService, e2b: E2BService, supabase: SupabaseService, idempotency: IdempotencyService, projectService: ProjectService, entitlements: EntitlementsService);
     private cookieOptions;
     authorize(next: string, res: Response): void;
     callback(code: string, state: string, req: Request, res: Response): Promise<void | Response<any, Record<string, any>>>;
@@ -49,6 +51,40 @@ export declare class IntegrationController {
         idempotencyKey?: string;
     }): Promise<import("../../lib/deploy/deploy.types").DeployResult>;
     vercelStatus(deploymentUuid: string, appUuid: string): Promise<Record<string, unknown>>;
+    addCustomDomain(user: User, body: {
+        projectId?: string;
+        domain?: string;
+    }): Promise<{
+        success: boolean;
+        domain: string;
+        records: import("@/lib/vercel.service").VercelDnsRecord[];
+        misconfigured: boolean;
+    }>;
+    verifyCustomDomain(user: User, body: {
+        projectId?: string;
+        domain?: string;
+    }): Promise<{
+        success: boolean;
+        domain: string;
+        verified: boolean;
+    }>;
+    deployAddCustomDomain(user: User, body: {
+        projectId?: string;
+        domain?: string;
+    }): Promise<{
+        success: boolean;
+        domain: string;
+        records: import("@/lib/vercel.service").VercelDnsRecord[];
+        misconfigured: boolean;
+    }>;
+    deployVerifyCustomDomain(user: User, body: {
+        projectId?: string;
+        domain?: string;
+    }): Promise<{
+        success: boolean;
+        domain: string;
+        verified: boolean;
+    }>;
     connectUserSupabase(user: User, sandboxId: string, body: {
         supabaseUrl?: string;
         supabaseAnonKey?: string;
@@ -65,5 +101,10 @@ export declare class IntegrationController {
         message: string;
     }>;
     private parseCookie;
+    private parseCustomDomain;
+    private resolveVercelProjectId;
+    private addVercelCustomDomain;
+    private verifyVercelCustomDomain;
+    private resolveSitePublicIp;
     private resolveGithubTokens;
 }

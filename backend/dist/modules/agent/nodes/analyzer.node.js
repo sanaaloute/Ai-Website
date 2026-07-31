@@ -2,6 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.analyzerNode = analyzerNode;
 const types_1 = require("../../../types");
+const structured_output_service_1 = require("../services/structured-output.service");
+const OUTPUT_CONTRACT = `
+
+Respond with ONLY a JSON object of this exact shape — no markdown fences, no commentary:
+{"intent":"new_app|edit|debug|question","websiteCategory":"generic","websiteType":"landing_page","scope":"...","relevantFiles":[],"needsClarification":false,"clarificationQuestions":[],"needsIntegration":null,"todos":[]}`;
 const VALID_CATEGORIES = new Set([
     'ecommerce', 'education', 'saas', 'portfolio', 'blog', 'restaurant',
     'real_estate', 'health', 'travel', 'job_portal', 'fashion', 'automobile',
@@ -16,29 +21,6 @@ async function workspaceHasSourceFiles(e2b, sandboxId) {
         return false;
     }
 }
-function extractJson(text) {
-    if (!text)
-        return null;
-    const cleaned = text
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-    try {
-        return JSON.parse(cleaned);
-    }
-    catch {
-    }
-    const match = cleaned.match(/\{[\s\S]*\}/);
-    if (match) {
-        try {
-            return JSON.parse(match[0]);
-        }
-        catch {
-            return null;
-        }
-    }
-    return null;
-}
 async function analyzerNode(state, deps) {
     if (state.workflow === 'review_fix') {
         return {
@@ -50,7 +32,7 @@ async function analyzerNode(state, deps) {
     const promptString = (0, types_1.promptToString)(prompt);
     const history = state.chatHistory ?? [];
     const aiCredentials = state.aiCredentials;
-    const systemPrompt = await deps.promptLoader.load('analyze');
+    const systemPrompt = (await deps.promptLoader.load('analyze')) + OUTPUT_CONTRACT;
     let memoryContext = '';
     try {
         const memories = await deps.persistence.getMemories({
@@ -85,16 +67,25 @@ async function analyzerNode(state, deps) {
     let result = {};
     let parseError = null;
     let resultText = '';
+    let repaired = false;
     try {
         resultText = await deps.aiGateway.chatCompletionsStream(messages, deps.modelResolver.resolveSequence('analyzer'), aiCredentials, async (token) => {
             await deps.emit({ type: 'token', data: { content: token } });
         }, deps.signal, deps.modelResolver.generationParams('analyzer'));
-        const parsed = extractJson(resultText);
-        if (parsed) {
-            result = parsed;
+        const parsed = (0, structured_output_service_1.parseStructuredOutput)(resultText);
+        if (parsed.ok) {
+            result = parsed.value;
         }
         else {
-            throw new Error(`Could not parse analyzer response as JSON: ${resultText.slice(0, 200)}`);
+            const repair = await (0, structured_output_service_1.attemptJsonRepair)(deps, aiCredentials, 'Classify the user request and return the analysis JSON object.', resultText, parsed.error);
+            if (repair.ok) {
+                result = repair.value;
+                repaired = true;
+                deps.logger.log('Analyzer output auto-repaired after malformed JSON');
+            }
+            else {
+                throw new Error(`Could not parse analyzer response as JSON: ${parsed.error} | ${resultText.slice(0, 200)}`);
+            }
         }
     }
     catch (e) {
@@ -164,7 +155,10 @@ async function analyzerNode(state, deps) {
         websiteCategory: category,
         websiteType,
         needsIntegration: intent === 'new_app' ? 'pocketbase' : (result?.needsIntegration ?? null),
-        messages: [{ role: 'assistant', content: `Intent: ${intent} | Category: ${category} | Scope: ${scope}` }],
+        messages: [
+            { role: 'assistant', content: `Intent: ${intent} | Category: ${category} | Scope: ${scope}` },
+            ...(repaired ? [{ role: 'assistant', content: 'Analyzer output auto-repaired after malformed JSON' }] : []),
+        ],
         todos: (() => {
             if (workflow !== 'edit' && workflow !== 'debug')
                 return undefined;

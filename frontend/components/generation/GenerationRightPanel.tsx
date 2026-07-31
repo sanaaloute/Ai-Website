@@ -6,7 +6,9 @@ import { useTranslations } from 'next-intl';
 import { motion } from 'framer-motion';
 import { MousePointerClick, Code2, Eye, RefreshCw, ExternalLink, Clock } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import type { GenerationPreviewPanelProps } from '@/components/generation/GenerationPreviewPanel';
+import type { CodeApplicationState, GenerationProgress } from '@/hooks/useGenerationProgress';
+import { useSandboxStore } from '@/stores/sandboxStore';
+import { useWorkspaceFilesStore } from '@/stores/workspaceFilesStore';
 
 const GenerationWorkspace = dynamic(
   () =>
@@ -23,25 +25,18 @@ const GenerationWorkspace = dynamic(
   }
 );
 
-export interface RightPanelWorkspace extends GenerationPreviewPanelProps {
-  activeTab: 'generation' | 'preview';
-  setActiveTab: (tab: 'generation' | 'preview') => void;
-  setVisualSelectMode: React.Dispatch<React.SetStateAction<boolean>>;
+export interface GenerationRightPanelProps {
+  generationProgress: GenerationProgress;
+  codeApplicationState: CodeApplicationState;
   codeDisplayRef: React.RefObject<HTMLDivElement>;
-  expandedFolders: Set<string>;
-  generationEstimatedPercent: number;
-  handleFileClick: (filePath: string) => void;
+  iframeRef: React.RefObject<HTMLIFrameElement>;
+  reloadPreview: () => void;
   handlePreviewIframeLoad: () => void;
-  selectedFile: string | null;
-  setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
-  setSelectedFile: React.Dispatch<React.SetStateAction<string | null>>;
-  toggleFolder: (folderPath: string) => void;
+  handleCopyPreviewError: () => void;
+  handleFixPreviewError: () => void;
+  handleFixPreviewHealthIssue: () => void;
   renameSandboxFile?: (oldPath: string, newName: string) => Promise<void> | void;
   deleteSandboxFile?: (path: string) => Promise<void> | void;
-}
-
-interface GenerationRightPanelProps {
-  workspace: RightPanelWorkspace;
 }
 
 function formatElapsed(totalSeconds: number): string {
@@ -97,17 +92,25 @@ function GenerationTimer({ isGenerating }: { isGenerating: boolean }) {
   );
 }
 
-function GenerationRightPanelComponent({ workspace }: GenerationRightPanelProps) {
+function GenerationRightPanelComponent({
+  generationProgress,
+  codeApplicationState,
+  codeDisplayRef,
+  iframeRef,
+  reloadPreview,
+  handlePreviewIframeLoad,
+  handleCopyPreviewError,
+  handleFixPreviewError,
+  handleFixPreviewHealthIssue,
+  renameSandboxFile,
+  deleteSandboxFile,
+}: GenerationRightPanelProps) {
   const t = useTranslations('generation');
-  const {
-    activeTab,
-    setActiveTab,
-    generationProgress,
-    visualSelectMode,
-    setVisualSelectMode,
-    sandboxData,
-    reloadPreview,
-  } = workspace;
+  const activeTab = useWorkspaceFilesStore((s) => s.activeTab);
+  const setActiveTab = useWorkspaceFilesStore((s) => s.setActiveTab);
+  const visualSelectMode = useSandboxStore((s) => s.visualSelectMode);
+  const setVisualSelectMode = useSandboxStore((s) => s.setVisualSelectMode);
+  const sandboxData = useSandboxStore((s) => s.sandboxData);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -229,7 +232,19 @@ function GenerationRightPanelComponent({ workspace }: GenerationRightPanelProps)
       </div>
 
       <div className="relative flex-1 overflow-hidden">
-        <GenerationWorkspace workspace={workspace} />
+        <GenerationWorkspace
+          generationProgress={generationProgress}
+          codeApplicationState={codeApplicationState}
+          codeDisplayRef={codeDisplayRef}
+          iframeRef={iframeRef}
+          handlePreviewIframeLoad={handlePreviewIframeLoad}
+          reloadPreview={reloadPreview}
+          handleCopyPreviewError={handleCopyPreviewError}
+          handleFixPreviewError={handleFixPreviewError}
+          handleFixPreviewHealthIssue={handleFixPreviewHealthIssue}
+          renameSandboxFile={renameSandboxFile}
+          deleteSandboxFile={deleteSandboxFile}
+        />
       </div>
     </div>
   );

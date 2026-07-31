@@ -17,6 +17,22 @@ import { JobTimeoutError } from '@/lib/cancellation';
 // arguments evaluate at module-load time, before any validation chain runs.
 const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY ?? '4', 10);
 
+/** Per-stage stats approximated from the stream's `status` events. */
+interface NodeStat {
+  attempts: number;
+  failures: number;
+  durationMs: number;
+}
+
+/** Outcome fields flushed onto the project_generations audit row. */
+interface GenerationOutcome {
+  status?: 'completed' | 'failed' | 'cancelled' | 'budget_exhausted';
+  error?: string;
+  retryCount?: number;
+  nodeStats?: Record<string, NodeStat>;
+  durationMs?: number;
+}
+
 @Processor(AGENT_JOB_QUEUE, {
   concurrency: WORKER_CONCURRENCY,
   limiter: {
@@ -26,6 +42,13 @@ const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY ?? '4',
 })
 export class AgentProcessor extends WorkerHost {
   private readonly logger = new Logger(AgentProcessor.name);
+
+  /**
+   * Outcomes of failed attempts awaiting their BullMQ 'failed' event: onFailed
+   * runs outside process()'s scope, so the per-attempt observability data is
+   * handed over through this map (deleted once flushed, or on success/cancel).
+   */
+  private readonly pendingOutcomes = new Map<string, GenerationOutcome>();
 
   constructor(
     private readonly agentService: AgentService,
@@ -71,6 +94,17 @@ export class AgentProcessor extends WorkerHost {
     let jobTimeout: NodeJS.Timeout | undefined;
     let jobTimedOut = false;
 
+    // Run-level observability. agent.service yields one `status` event right
+    // after each graph node completes, so the gap since the previous event
+    // approximates that node's runtime. Raw node ids and the in-state retry
+    // counters never reach the processor, so node_stats is keyed by the mapped
+    // stage name (mapNodeToStatus) and retry_count is the BullMQ attempt count.
+    const runStartedAt = Date.now();
+    const nodeStats: Record<string, NodeStat> = {};
+    let lastEventAt = runStartedAt;
+    let lastNode: string | undefined;
+    let budgetExhausted = false;
+
     try {
       let finalPreviewUrl: string | null = null;
       let finalResponse = '';
@@ -111,6 +145,28 @@ export class AgentProcessor extends WorkerHost {
             break;
           }
 
+          const eventAt = Date.now();
+          if (event.type === 'status' && typeof event.data.status === 'string') {
+            const stage = event.data.status;
+            const stat = (nodeStats[stage] ??= { attempts: 0, failures: 0, durationMs: 0 });
+            stat.attempts += 1;
+            stat.durationMs += eventAt - lastEventAt;
+            lastNode = stage;
+          }
+          // Attribute failures to the stage that just ran: a failed review
+          // event follows the reviewer's status event, an error event follows
+          // the failing node's.
+          if (lastNode && ((event.type === 'review' && event.data.passed === false) || event.type === 'error')) {
+            nodeStats[lastNode].failures += 1;
+          }
+          // Phase 2 budget routing flags an exhausted budget on the final
+          // state/event; tolerate its absence and default to the usual
+          // completed/failed statuses.
+          if (event.data?.budgetExhausted === true) {
+            budgetExhausted = true;
+          }
+          lastEventAt = eventAt;
+
           if (event.type === 'preview') {
             finalPreviewUrl = typeof event.data.url === 'string' ? event.data.url : null;
           }
@@ -129,6 +185,14 @@ export class AgentProcessor extends WorkerHost {
         await publisher(cancelEvent);
         await publisher(doneEvent);
         await this.rateLimitService.releaseConcurrentGeneration(userId, job.id!);
+        await Promise.allSettled(usageScope.pending);
+        await this.flushGenerationMetrics(threadId, {
+          status: 'cancelled',
+          retryCount: job.attemptsMade,
+          nodeStats,
+          durationMs: Date.now() - runStartedAt,
+        });
+        this.pendingOutcomes.delete(job.id!);
         this.logger.log(`Agent job ${job.id} cancelled by user`);
         return { status: 'cancelled' };
       }
@@ -142,7 +206,13 @@ export class AgentProcessor extends WorkerHost {
 
       // Persist the accumulated LLM token usage onto the generation audit row.
       await Promise.allSettled(usageScope.pending);
-      await this.flushTokenUsage(threadId);
+      await this.flushGenerationMetrics(threadId, {
+        status: budgetExhausted ? 'budget_exhausted' : 'completed',
+        retryCount: job.attemptsMade,
+        nodeStats,
+        durationMs: Date.now() - runStartedAt,
+      });
+      this.pendingOutcomes.delete(job.id!);
 
       await job.updateProgress({ status: 'completed', previewUrl: finalPreviewUrl, finalResponse });
       await this.rateLimitService.releaseConcurrentGeneration(userId, job.id!);
@@ -158,6 +228,16 @@ export class AgentProcessor extends WorkerHost {
         ? `Agent job timed out after ${env().agentJobTimeoutMs}ms`
         : e instanceof Error ? e.message : String(e);
       this.logger.error(`Agent job ${job.id} failed: ${message}`);
+      // Stash the attempt's outcome so onFailed can flush it onto the
+      // generation row if this failure dead-letters (onFailed has no access
+      // to process() locals).
+      this.pendingOutcomes.set(job.id!, {
+        status: budgetExhausted || /\bbudget\b/i.test(message) ? 'budget_exhausted' : 'failed',
+        error: message,
+        retryCount: job.attemptsMade,
+        nodeStats,
+        durationMs: Date.now() - runStartedAt,
+      });
       return await this.failJob(job, userId, message, publisher);
     }
   }
@@ -209,7 +289,16 @@ export class AgentProcessor extends WorkerHost {
           `(user ${job.data.userId}, sandbox ${job.data.sandboxId}): ${error.message}`,
       );
       await this.recordDeadJob(job, error);
-      await this.flushTokenUsage(job.data.threadId ?? `agent-job-${job.id}`);
+      const outcome = this.pendingOutcomes.get(job.id!) ?? {};
+      this.pendingOutcomes.delete(job.id!);
+      await this.flushGenerationMetrics(job.data.threadId ?? `agent-job-${job.id}`, {
+        ...outcome,
+        status: outcome.status ?? (/\bbudget\b/i.test(error.message) ? 'budget_exhausted' : 'failed'),
+        error: outcome.error ?? error.message,
+        // Prefer the stashed count (attempts before this one); the BullMQ
+        // counter in onFailed already includes the just-failed attempt.
+        retryCount: outcome.retryCount ?? Math.max(0, job.attemptsMade - 1),
+      });
     } else {
       this.logger.warn(
         `Agent job ${job.id} failed on attempt ${job.attemptsMade}/${maxAttempts} — will retry: ${error.message}`,
@@ -245,9 +334,11 @@ export class AgentProcessor extends WorkerHost {
   /**
    * Moves the token totals accumulated under `llm:usage:{threadId}` (written by
    * ai-gateway during the graph run) onto the latest project_generations row
-   * for the thread, then deletes the hash. No-op when nothing was recorded.
+   * for the thread, along with the run outcome (status, error, retry count,
+   * per-stage stats, duration, models used), then deletes the hash. No-op when
+   * nothing was recorded and no outcome fields are given.
    */
-  private async flushTokenUsage(threadId: string): Promise<void> {
+  private async flushGenerationMetrics(threadId: string, outcome?: GenerationOutcome): Promise<void> {
     try {
       const key = `llm:usage:${threadId}`;
       const client = this.redis.getClient();
@@ -255,7 +346,29 @@ export class AgentProcessor extends WorkerHost {
       const promptTokens = parseInt(hash?.prompt ?? '0', 10) || 0;
       const completionTokens = parseInt(hash?.completion ?? '0', 10) || 0;
       const totalTokens = parseInt(hash?.total ?? '0', 10) || promptTokens + completionTokens;
-      if (totalTokens <= 0) return;
+      // Best-effort: ai-gateway may record the models it used under a
+      // comma-separated `models` hash field; absent in the current gateway.
+      const modelsUsed =
+        typeof hash?.models === 'string' && hash.models
+          ? hash.models.split(',').map((m) => m.trim()).filter(Boolean)
+          : undefined;
+
+      const data: Prisma.project_generationsUpdateInput = {};
+      if (totalTokens > 0) {
+        data.prompt_tokens = promptTokens;
+        data.completion_tokens = completionTokens;
+        data.total_tokens = totalTokens;
+      }
+      if (outcome?.status) data.status = outcome.status;
+      if (outcome?.error !== undefined) data.error = outcome.error;
+      if (outcome?.retryCount !== undefined) data.retry_count = outcome.retryCount;
+      if (outcome?.durationMs !== undefined) data.duration_ms = outcome.durationMs;
+      if (outcome?.nodeStats && Object.keys(outcome.nodeStats).length > 0) {
+        data.node_stats = outcome.nodeStats as unknown as Prisma.InputJsonValue;
+      }
+      if (modelsUsed?.length) data.models_used = modelsUsed;
+
+      if (Object.keys(data).length === 0) return;
 
       const generation = await this.prisma.project_generations.findFirst({
         where: { thread_id: threadId },
@@ -265,19 +378,15 @@ export class AgentProcessor extends WorkerHost {
       if (generation) {
         await this.prisma.project_generations.update({
           where: { id: generation.id },
-          data: {
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            total_tokens: totalTokens,
-          },
+          data,
         });
       } else {
-        this.logger.warn(`flushTokenUsage: no project_generations row for thread ${threadId}`);
+        this.logger.warn(`flushGenerationMetrics: no project_generations row for thread ${threadId}`);
       }
-      await client.del(key);
+      if (totalTokens > 0) await client.del(key);
     } catch (e) {
       this.logger.warn(
-        `flushTokenUsage failed for thread ${threadId}: ${e instanceof Error ? e.message : String(e)}`,
+        `flushGenerationMetrics failed for thread ${threadId}: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
   }

@@ -5,6 +5,21 @@ const e2b_service_1 = require("../../../lib/e2b.service");
 async function databaseInitializerNode(state, deps) {
     const category = state.websiteCategory || 'generic';
     const workflow = state.workflow || 'new_app';
+    if (state.managedDatabase) {
+        const message = 'Managed Postgres database provisioned (DATABASE_URL in .env); skipping PocketBase setup.';
+        deps.logger.log(message);
+        return {
+            databaseReady: true,
+            databaseStatus: {
+                checked: true,
+                collections: [],
+                allExist: true,
+                dataAvailable: false,
+                message,
+            },
+            messages: [{ role: 'assistant', content: message }],
+        };
+    }
     const shouldInitialize = !!state.needsIntegration ||
         workflow === 'new_app' ||
         (state.dbSchemaTemplate && Object.keys(state.dbSchemaTemplate).length > 0);

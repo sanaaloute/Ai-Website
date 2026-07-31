@@ -9,6 +9,7 @@ import { TemplateService } from './services/template.service';
 import { AgentPersistenceService } from './services/agent-persistence.service';
 import { DatabaseSeederService } from './services/database-seeder.service';
 import { AgentMcpToolService } from './services/agent-mcp-tool.service';
+import { DatabaseService } from "../database/database.service";
 export interface StreamOptions {
     userId: string;
     prompt: PromptContent;
@@ -40,9 +41,11 @@ export declare class AgentService {
     private readonly persistence;
     private readonly databaseSeeder;
     private readonly agentMcpToolService;
+    private readonly databaseService;
     private readonly logger;
     private readonly graph;
-    constructor(aiGateway: AiGatewayService, e2b: E2BService, providerKeys: ProviderKeysService, promptLoader: PromptLoaderService, modelResolver: ModelResolverService, templateService: TemplateService, persistence: AgentPersistenceService, databaseSeeder: DatabaseSeederService, agentMcpToolService: AgentMcpToolService);
+    constructor(aiGateway: AiGatewayService, e2b: E2BService, providerKeys: ProviderKeysService, promptLoader: PromptLoaderService, modelResolver: ModelResolverService, templateService: TemplateService, persistence: AgentPersistenceService, databaseSeeder: DatabaseSeederService, agentMcpToolService: AgentMcpToolService, databaseService: DatabaseService);
     stream(options: StreamOptions, onEvent: (event: AgentEvent) => void | Promise<void>): AsyncGenerator<AgentEvent>;
     private fetchUserCredentials;
+    private writeSandboxEnvValue;
 }

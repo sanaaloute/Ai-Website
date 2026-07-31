@@ -10,6 +10,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.AllExceptionsFilter = void 0;
 const common_1 = require("@nestjs/common");
 const e2b_service_1 = require("../../lib/e2b.service");
+const instrument_1 = require("../../instrument");
 let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
     constructor() {
         this.logger = new common_1.Logger(AllExceptionsFilter_1.name);
@@ -50,6 +51,9 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
             body = { success: false, error: exception.message };
         }
         this.logger.error(`${request.method} ${request.url} ${status} - ${body.error ?? 'unknown'}`, exception instanceof Error ? exception.stack : undefined);
+        if (instrument_1.sentryEnabled && status >= common_1.HttpStatus.INTERNAL_SERVER_ERROR) {
+            instrument_1.Sentry.captureException(exception);
+        }
         if (!response.headersSent) {
             response.status(status).json(body);
         }

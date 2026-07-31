@@ -2,7 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.buildAgentGraph = buildAgentGraph;
 const langgraph_1 = require("@langchain/langgraph");
+const ai_gateway_service_1 = require("../../lib/ai-gateway.service");
 const state_1 = require("./state");
+const token_budget_1 = require("./services/token-budget");
+const context_trimmer_1 = require("./services/context-trimmer");
 const coordinator_node_1 = require("./nodes/coordinator.node");
 const analyzer_node_1 = require("./nodes/analyzer.node");
 const template_selector_node_1 = require("./nodes/template-selector.node");
@@ -41,13 +44,47 @@ function wrapNode(name, fn) {
                 data: { ...(event.data ?? {}), node: name },
             }),
         };
+        if (name !== 'finalize') {
+            const scope = ai_gateway_service_1.llmUsageScope.getStore();
+            const scopeKey = scope?.threadId ?? scope?.jobId;
+            if (scopeKey) {
+                await Promise.allSettled(scope?.pending ?? []);
+                const usage = await (0, token_budget_1.getAccumulatedUsage)(scopeKey);
+                const budget = (0, token_budget_1.agentTokenBudget)();
+                if (usage && usage.total >= budget) {
+                    deps.logger.warn(`Token budget exhausted before node "${name}": total=${usage.total} ` +
+                        `(prompt=${usage.prompt}, completion=${usage.completion}) >= ` +
+                        `AGENT_TOKEN_BUDGET=${budget} — routing to finalize`);
+                    await nodeDeps.emit({
+                        type: 'status',
+                        data: {
+                            status: 'finalizing',
+                            message: 'Token budget reached — wrapping up with what is done so far...',
+                            budgetExhausted: true,
+                        },
+                    });
+                    return new langgraph_1.Command({
+                        update: {
+                            budgetExhausted: true,
+                            messages: [
+                                {
+                                    role: 'assistant',
+                                    content: 'Generation stopped early to control cost (token budget reached).',
+                                },
+                            ],
+                        },
+                        goto: 'finalize',
+                    });
+                }
+            }
+        }
         const maxAttempts = maxNodeAttempts();
         let lastError;
         let failedResult = null;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             (0, cancellation_1.throwIfCancelled)(signal);
             try {
-                const result = await fn(state, nodeDeps);
+                const result = await fn((0, context_trimmer_1.trimStateForPrompt)(state), nodeDeps);
                 if (result && typeof result.error === 'string' && result.error) {
                     if (signal?.aborted) {
                         throw new cancellation_1.CancelledError();

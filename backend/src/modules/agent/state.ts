@@ -123,6 +123,14 @@ export const AgentStateAnnotation = Annotation.Root({
   dbSchemaTemplate: Annotation<Record<string, unknown> | undefined>,
 
   /**
+   * Set at run start when the project has a provisioned managed Postgres
+   * database (DatabaseModule). Flag only — the connection string itself is
+   * never kept in state so it cannot leak into checkpoints; it is re-resolved
+   * per run and written to the sandbox .env before the graph starts.
+   */
+  managedDatabase: Annotation<boolean | undefined>(),
+
+  /**
    * Contents of the template's key files (App, routes, Home, layout), captured
    * at template-selection time and injected into the executor's first-pass
    * context so the model doesn't burn tool-loop iterations re-reading them.
@@ -207,6 +215,13 @@ export const AgentStateAnnotation = Annotation.Root({
 
   // Error handling
   error: Annotation<string | undefined>,
+
+  // Cost control
+  /**
+   * Set by wrapNode when the per-job token budget (AGENT_TOKEN_BUDGET) was
+   * exhausted; the run short-circuits to finalize, which reports it to the user.
+   */
+  budgetExhausted: Annotation<boolean | undefined>(),
 
   // Streaming / messaging
   messages: Annotation<ChatMessage[]>({

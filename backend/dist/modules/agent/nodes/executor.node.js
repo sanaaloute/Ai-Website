@@ -3,6 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.executorNode = executorNode;
 const tools_1 = require("../tools");
 const types_1 = require("../../../types");
+const context_trimmer_1 = require("../services/context-trimmer");
+const MANAGED_DB_NOTE = 'Managed Postgres is provisioned for this project: DATABASE_URL is set in .env. Use it (Prisma or a postgres client) for persistence instead of PocketBase/local storage; define the schema via SQL migrations or a Prisma schema in db/.';
 function buildExecutorContext(state) {
     const workflow = state.workflow || 'edit';
     const intent = state.intent || 'edit';
@@ -15,6 +17,7 @@ function buildExecutorContext(state) {
         websiteCategory: state.websiteCategory,
         websiteType: state.websiteType,
         needsIntegration: state.needsIntegration,
+        ...(state.managedDatabase && { managedDatabase: MANAGED_DB_NOTE }),
         designSpec: state.designSpec,
         componentsToInstall: state.componentsToInstall,
         dbSchemaTemplate: state.dbSchemaTemplate ?? {},
@@ -201,6 +204,7 @@ async function executorNode(state, deps) {
         while (iteration < maxIterations) {
             iteration++;
             deps.logger.debug(`Executor iteration ${iteration}`);
+            (0, context_trimmer_1.trimToolLoopMessages)(messages);
             const { content, toolCalls, toolResults } = await deps.aiGateway.chatCompletionsWithToolsStream(messages, toolDefinitions, deps.modelResolver.resolveSequence('executor'), aiCredentials, async (token, kind) => {
                 await deps.emit({ type: 'token', data: { content: token, kind } });
             }, async (toolCall) => executeSingleToolCall(toolCall), async (path) => {

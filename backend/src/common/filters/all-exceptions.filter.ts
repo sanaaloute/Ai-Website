@@ -1,6 +1,7 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, Logger, HttpStatus } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { E2BNotConfiguredError, SandboxGoneError, SandboxNotFoundError, E2BProviderError } from '@/lib/e2b.service';
+import { Sentry, sentryEnabled } from '@/instrument';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -42,6 +43,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       `${request.method} ${request.url} ${status} - ${body.error ?? 'unknown'}`,
       exception instanceof Error ? exception.stack : undefined,
     );
+
+    // Report 5xx errors to Sentry (no-op when SENTRY_DSN is unset).
+    if (sentryEnabled && status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      Sentry.captureException(exception);
+    }
 
     if (!response.headersSent) {
       response.status(status).json(body);

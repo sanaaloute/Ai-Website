@@ -10,6 +10,7 @@ import type { ToolCall } from './tool-definitions';
 import { executeToolCall } from './tool-executor';
 import type { AiCredential } from '@/lib/llm-providers';
 import { throwIfCancelled } from '@/lib/cancellation';
+import { trimToolLoopMessages } from '../services/context-trimmer';
 
 export interface ToolLoopMessage {
   role: string;
@@ -84,6 +85,10 @@ export async function runToolLoop(
     iteration++;
     throwIfCancelled(deps.signal);
     deps.logger.debug(`[${nodeType}] tool loop iteration ${iteration}`);
+
+    // Each iteration re-sends all previous tool outputs ("command logs") —
+    // shrink stale ones before they are billed again (see context-trimmer.ts).
+    trimToolLoopMessages(messages);
 
     const { content, toolCalls, toolResults } = await deps.aiGateway.chatCompletionsWithToolsStream(
       messages,

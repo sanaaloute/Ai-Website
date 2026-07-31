@@ -31,6 +31,8 @@ export declare class BillingController {
         features: import("@/lib/plans").PlanFeature[];
         limits: import("@/lib/plans").PlanDef["limits"];
         usage: import("./entitlements.service").EntitlementUsage;
+        tokensUsedThisMonth: number;
+        tokenAllowance: number | null;
         ok: boolean;
     }>;
     getBillingPlans(): Promise<{

@@ -1,50 +1,69 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from 'react';
+import dynamic from 'next/dynamic';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { GenerationCognitionLoader, GenerationOrb, GenerationThinkingStrip } from '@/components/builder/GenerationCognitionLoader';
 import { GenerationFileExplorer } from '@/components/generation/GenerationFileExplorer';
-import { GenerationPreviewPanel, type GenerationPreviewPanelProps } from '@/components/generation/GenerationPreviewPanel';
+import { isBinaryFilePath, MAX_EDITABLE_FILE_BYTES } from '@/components/generation/codeEditorUtils';
+
+// Monaco is heavy and client-only; load it on demand when a file is opened.
+const CodeEditor = dynamic(() => import('@/components/generation/CodeEditor'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-glow-cyan/30 border-t-glow-cyan" />
+    </div>
+  ),
+});
+import { GenerationPreviewPanel } from '@/components/generation/GenerationPreviewPanel';
+import type { CodeApplicationState, GenerationProgress } from '@/hooks/useGenerationProgress';
+import { useSandboxStore } from '@/stores/sandboxStore';
+import { useWorkspaceFilesStore } from '@/stores/workspaceFilesStore';
 import { cn } from '@/utils/cn';
 import { X, FileCode2 } from 'lucide-react';
 
 export interface GenerationWorkspaceProps {
-  workspace: GenerationPreviewPanelProps & {
-    activeTab: 'generation' | 'preview';
-    codeDisplayRef: React.RefObject<HTMLDivElement>;
-    expandedFolders: Set<string>;
-    setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
-    generationEstimatedPercent: number;
-    handleFileClick: (filePath: string) => void;
-    handlePreviewIframeLoad: () => void;
-    selectedFile: string | null;
-    setSelectedFile: React.Dispatch<React.SetStateAction<string | null>>;
-    status?: string;
-    toggleFolder: (folderPath: string) => void;
-    renameSandboxFile?: (oldPath: string, newName: string) => Promise<void> | void;
-    deleteSandboxFile?: (path: string) => Promise<void> | void;
-  };
+  generationProgress: GenerationProgress;
+  codeApplicationState: CodeApplicationState;
+  codeDisplayRef: React.RefObject<HTMLDivElement>;
+  iframeRef: React.RefObject<HTMLIFrameElement>;
+  handlePreviewIframeLoad: () => void;
+  reloadPreview: () => void;
+  handleCopyPreviewError: () => void;
+  handleFixPreviewError: () => void;
+  handleFixPreviewHealthIssue: () => void;
+  renameSandboxFile?: (oldPath: string, newName: string) => Promise<void> | void;
+  deleteSandboxFile?: (path: string) => Promise<void> | void;
 }
 
 const MIN_EXPLORER_WIDTH = 160;
 const MAX_EXPLORER_WIDTH = 600;
 const DEFAULT_EXPLORER_WIDTH = 220;
 
-function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
-  const {
-    activeTab, codeApplicationState, codeDisplayRef, expandedFolders,
-    fileStructure, generationEstimatedPercent, generationProgress,
-    handleFileClick, handlePreviewIframeLoad, iframeRef, isCapturingScreenshot,
-    isPreparingDesign, isScreenshotLoaded, isStartingNewGeneration, loading,
-    loadingStage, previewHealthIssue, previewError, sandboxData,
-    sandboxFiles, screenshotError, selectedFile, setExpandedFolders,
-    setIsScreenshotLoaded, setPreviewHealthIssue, setPreviewError,
-    setSelectedFile, toggleFolder, urlScreenshot, visualEditingSelectedComponent,
-    visualSelectMode, reloadPreview, handleCopyPreviewError, handleFixPreviewError,
-    handleFixPreviewHealthIssue, reviewMaxReached, reviewMaxIssues,
-    onContinueFixing, onStopAndRender, renameSandboxFile, deleteSandboxFile,
-  } = workspace;
+function GenerationWorkspace({
+  generationProgress,
+  codeApplicationState,
+  codeDisplayRef,
+  iframeRef,
+  handlePreviewIframeLoad,
+  reloadPreview,
+  handleCopyPreviewError,
+  handleFixPreviewError,
+  handleFixPreviewHealthIssue,
+  renameSandboxFile,
+  deleteSandboxFile,
+}: GenerationWorkspaceProps) {
+  const activeTab = useWorkspaceFilesStore((s) => s.activeTab);
+  const expandedFolders = useWorkspaceFilesStore((s) => s.expandedFolders);
+  const setExpandedFolders = useWorkspaceFilesStore((s) => s.setExpandedFolders);
+  const selectedFile = useWorkspaceFilesStore((s) => s.selectedFile);
+  const setSelectedFile = useWorkspaceFilesStore((s) => s.setSelectedFile);
+  const toggleFolder = useWorkspaceFilesStore((s) => s.toggleFolder);
+  const handleFileClick = useWorkspaceFilesStore((s) => s.handleFileClick);
+  const sandboxData = useSandboxStore((s) => s.sandboxData);
+  const generationEstimatedPercent = generationProgress.estimatedPercent;
 
   const loaderTitle = useMemo(() => {
     const s = (generationProgress.status || '').toLowerCase();
@@ -183,6 +202,25 @@ function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
     };
   }, []);
 
+  // The selected file opens in the Monaco code editor unless it is actively
+  // streaming, binary, or oversized — those keep the read-only view.
+  const selectedFileEntry = selectedFile
+    ? generationProgress.files.find((f) => f.path === selectedFile)
+    : undefined;
+  const selectedFileContent =
+    generationProgress.currentFile?.path === selectedFile
+      ? generationProgress.currentFile.content
+      : selectedFileEntry?.content ?? '';
+  const isStreamingSelectedFile =
+    generationProgress.isStreaming && generationProgress.currentFile?.path === selectedFile;
+  const canEditSelectedFile =
+    !!selectedFile &&
+    !!sandboxData?.sandboxId &&
+    !isStreamingSelectedFile &&
+    !isBinaryFilePath(selectedFile) &&
+    !selectedFileContent.includes('\u0000') &&
+    selectedFileContent.length <= MAX_EDITABLE_FILE_BYTES;
+
   if (activeTab === 'generation') {
     return (
       <div className="absolute inset-0 flex overflow-hidden">
@@ -224,8 +262,14 @@ function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
             <div className="flex-1 overflow-y-auto min-h-0 scrollbar-hide" ref={codeDisplayRef} onScroll={handleCodeScroll}>
               {/* Active file takes priority so each file opens as it is written. */}
               {selectedFile ? (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-                  <div className="overflow-clip rounded-xl border border-white/[0.06] bg-black/40">
+                <div className={cn(
+                  'animate-in fade-in slide-in-from-top-2 duration-300',
+                  canEditSelectedFile && 'flex h-full min-h-0 flex-col'
+                )}>
+                  <div className={cn(
+                    'overflow-clip rounded-xl border border-white/[0.06] bg-black/40',
+                    canEditSelectedFile && 'flex flex-1 min-h-0 flex-col'
+                  )}>
                     {/* File header */}
                     <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.06] bg-zinc-950/90 px-3 py-2 backdrop-blur-md">
                       <div className="flex items-center gap-2 min-w-0">
@@ -247,6 +291,15 @@ function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
                       </button>
                     </div>
                     {/* Code */}
+                    {canEditSelectedFile ? (
+                      <div className="flex-1 min-h-0 bg-black/30">
+                        <CodeEditor
+                          sandboxId={sandboxData?.sandboxId ?? ''}
+                          filePath={selectedFile}
+                          fallbackContent={selectedFileContent}
+                        />
+                      </div>
+                    ) : (
                     <div className="bg-black/30">
                       {(() => {
                         const streamingThisFile =
@@ -301,6 +354,7 @@ function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
                         );
                       })()}
                     </div>
+                    )}
                   </div>
                 </div>
               ) : generationProgress.isThinking || (generationProgress.isGenerating && !generationProgress.currentFile) ? (
@@ -420,35 +474,13 @@ function GenerationWorkspace({ workspace }: GenerationWorkspaceProps) {
   } else if (activeTab === 'preview') {
     return (
       <GenerationPreviewPanel
-        sandboxData={sandboxData}
         iframeRef={iframeRef}
         onPreviewIframeLoad={handlePreviewIframeLoad}
-        isCapturingScreenshot={isCapturingScreenshot}
-        isPreparingDesign={isPreparingDesign}
-        isStartingNewGeneration={isStartingNewGeneration}
-        loading={loading}
-        loadingStage={loadingStage}
-        urlScreenshot={urlScreenshot}
-        isScreenshotLoaded={isScreenshotLoaded}
-        setIsScreenshotLoaded={setIsScreenshotLoaded}
-        screenshotError={screenshotError}
         generationProgress={generationProgress}
-        previewError={previewError}
-        previewHealthIssue={previewHealthIssue}
-        setPreviewError={setPreviewError}
-        setPreviewHealthIssue={setPreviewHealthIssue}
+        codeApplicationState={codeApplicationState}
         handleCopyPreviewError={handleCopyPreviewError}
         handleFixPreviewError={handleFixPreviewError}
         handleFixPreviewHealthIssue={handleFixPreviewHealthIssue}
-        codeApplicationState={codeApplicationState}
-        reviewMaxReached={reviewMaxReached}
-        reviewMaxIssues={reviewMaxIssues}
-        onContinueFixing={onContinueFixing}
-        onStopAndRender={onStopAndRender}
-        visualSelectMode={visualSelectMode}
-        visualEditingSelectedComponent={visualEditingSelectedComponent}
-        sandboxFiles={sandboxFiles}
-        fileStructure={fileStructure}
         reloadPreview={reloadPreview}
       />
     );

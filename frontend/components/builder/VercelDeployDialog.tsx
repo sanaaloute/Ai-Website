@@ -10,8 +10,17 @@ import {
   DialogTitle
 } from "@/components/ui/shadcn/dialog";
 import { cn } from "@/utils/cn";
-import { checkVercelDomain } from "@/lib/api/client";
+import {
+  checkVercelDomain,
+  addDeployCustomDomain,
+  verifyDeployCustomDomain,
+  extractPlanLimitError,
+  type VercelDnsRecord
+} from "@/lib/api/client";
+import { useEntitlementsStore } from "@/stores/entitlementsStore";
 import { panelClass, DialogSurfaceDecor } from "./DialogSurfaceDecor";
+
+const CUSTOM_DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 
 export type VercelDeployDialogProps = {
   open: boolean;
@@ -50,6 +59,17 @@ export function VercelDeployDialog({
   const isUpdate = !!existingAppUuid;
   const debounceRef = useRef<number | null>(null);
 
+  // Custom domain (post-deploy) state
+  const [customDomain, setCustomDomain] = useState("");
+  const [customDomainState, setCustomDomainState] = useState<{
+    adding?: boolean;
+    verifying?: boolean;
+    addedDomain?: string;
+    records?: VercelDnsRecord[];
+    verified?: boolean;
+    error?: string;
+  }>({});
+
   // Initialize the form whenever the dialog (re)opens with fresh props.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -64,6 +84,8 @@ export function VercelDeployDialog({
       setDomain(`${dnsSafe}.vercel.app`);
     }
     setDomainCheck({});
+    setCustomDomain("");
+    setCustomDomainState({});
   }, [open, projectName, existingDomainUrl]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -109,6 +131,69 @@ export function VercelDeployDialog({
     void onConfirmDeploy(`${protocol}${withoutProtocol}`);
   };
 
+  const handleAddCustomDomain = async () => {
+    const value = customDomain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (!value || !projectId) return;
+    if (!CUSTOM_DOMAIN_REGEX.test(value)) {
+      setCustomDomainState({ error: "Enter a valid domain, e.g. app.example.com" });
+      return;
+    }
+    setCustomDomainState({ adding: true });
+    try {
+      const result = await addDeployCustomDomain({ projectId, domain: value });
+      const planLimit = extractPlanLimitError(result);
+      if (planLimit) {
+        useEntitlementsStore.getState().openUpgradeDialog(planLimit);
+        setCustomDomainState({ error: planLimit.message });
+        return;
+      }
+      if (!result.ok) {
+        setCustomDomainState({ error: result.error || "Could not add domain" });
+        return;
+      }
+      setCustomDomainState({
+        addedDomain: result.data.domain,
+        records: result.data.records,
+      });
+    } catch {
+      setCustomDomainState({ error: "Could not add domain" });
+    }
+  };
+
+  const handleVerifyCustomDomain = async () => {
+    const value = customDomainState.addedDomain;
+    if (!value || !projectId) return;
+    setCustomDomainState((prev) => ({ ...prev, verifying: true, error: undefined }));
+    try {
+      const result = await verifyDeployCustomDomain({ projectId, domain: value });
+      const planLimit = extractPlanLimitError(result);
+      if (planLimit) {
+        useEntitlementsStore.getState().openUpgradeDialog(planLimit);
+        setCustomDomainState((prev) => ({ ...prev, verifying: false, error: planLimit.message }));
+        return;
+      }
+      if (!result.ok) {
+        setCustomDomainState((prev) => ({
+          ...prev,
+          verifying: false,
+          error: result.error || "Verification request failed",
+        }));
+        return;
+      }
+      if (result.data.verified) {
+        setCustomDomainState((prev) => ({ ...prev, verifying: false, verified: true }));
+      } else {
+        setCustomDomainState((prev) => ({
+          ...prev,
+          verifying: false,
+          error: "Not verified yet — DNS changes can take a few minutes to propagate.",
+        }));
+      }
+    } catch {
+      setCustomDomainState((prev) => ({ ...prev, verifying: false, error: "Verification request failed" }));
+    }
+  };
+
   const handleCloseResult = () => {
     onClearResult?.();
     onOpenChange(false);
@@ -151,6 +236,74 @@ export function VercelDeployDialog({
               >
                 {result.message}
               </div>
+              {result.type === "success" && projectId && (
+                <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                  <p className="text-xs font-medium text-zinc-400">Custom domain (optional)</p>
+                  {customDomainState.verified ? (
+                    <p className="text-xs text-emerald-400">
+                      ✓ {customDomainState.addedDomain} is live on your deployment
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex gap-2">
+                        <input
+                          value={customDomain}
+                          onChange={(e) => setCustomDomain(e.target.value)}
+                          placeholder="app.example.com"
+                          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-glow-cyan/50"
+                          autoComplete="off"
+                          disabled={customDomainState.adding || !!customDomainState.records}
+                        />
+                        {!customDomainState.records && (
+                          <button
+                            type="button"
+                            onClick={() => void handleAddCustomDomain()}
+                            disabled={customDomainState.adding || !customDomain.trim()}
+                            className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
+                          >
+                            {customDomainState.adding ? "Adding…" : "Add domain"}
+                          </button>
+                        )}
+                      </div>
+                      {customDomainState.records && (
+                        <div className="space-y-2">
+                          <p className="text-xs text-zinc-500">
+                            Create this DNS record at your domain provider, then verify:
+                          </p>
+                          <div className="space-y-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs">
+                            <div className="grid grid-cols-[3.5rem_1fr_1fr] gap-2 text-zinc-500">
+                              <span>Type</span>
+                              <span>Name</span>
+                              <span>Value</span>
+                            </div>
+                            {customDomainState.records.map((record) => (
+                              <div
+                                key={`${record.type}-${record.name}`}
+                                className="grid grid-cols-[3.5rem_1fr_1fr] gap-2 text-zinc-200"
+                              >
+                                <span>{record.type}</span>
+                                <span className="truncate">{record.name}</span>
+                                <span className="truncate">{record.value}</span>
+                              </div>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleVerifyCustomDomain()}
+                            disabled={customDomainState.verifying}
+                            className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                          >
+                            {customDomainState.verifying ? "Verifying…" : "Verify"}
+                          </button>
+                        </div>
+                      )}
+                      {customDomainState.error && (
+                        <p className="text-xs text-red-400">{customDomainState.error}</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <DialogFooter className="gap-2 sm:gap-2">
                 <button
                   type="button"

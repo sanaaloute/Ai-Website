@@ -3,33 +3,24 @@
 import { memo } from "react";
 import { useTranslations } from "next-intl";
 import { AppLoaderFullscreen, useAutoProgress } from "@/components/shared/AppLoader";
-import type { SandboxData } from "@/hooks/useWorkspaceSandbox";
 import type { GenerationProgress } from "@/hooks/useGenerationProgress";
+import { useCloudProjectsStore } from "@/stores/cloudProjectsStore";
+import { useSandboxStore } from "@/stores/sandboxStore";
+import { useWorkspaceUiStore } from "@/stores/workspaceUiStore";
 
-export interface LoadingStatesWorkspace {
-  projectOpeningBusy: boolean;
-  projectOpeningStatus: string | null;
-  isReloadingWorkspace: boolean;
-  isLandingBoot: boolean;
-  sandboxData: SandboxData | null;
-  loading: boolean;
+export interface GenerationLoadingStatesProps {
   generationProgress: GenerationProgress;
 }
 
 function GenerationLoadingStatesComponent({
-  workspace,
-}: {
-  workspace: LoadingStatesWorkspace;
-}) {
-  const {
-    projectOpeningBusy,
-    projectOpeningStatus,
-    isReloadingWorkspace,
-    isLandingBoot,
-    sandboxData,
-    loading,
-    generationProgress,
-  } = workspace;
+  generationProgress,
+}: GenerationLoadingStatesProps) {
+  const projectOpeningBusy = useCloudProjectsStore((s) => s.projectOpeningBusy);
+  const projectOpeningStatus = useWorkspaceUiStore((s) => s.projectOpeningStatus);
+  const isReloadingWorkspace = useWorkspaceUiStore((s) => s.isReloadingWorkspace);
+  const loading = useWorkspaceUiStore((s) => s.loading);
+  const isLandingBoot = useSandboxStore((s) => s.isLandingBoot);
+  const sandboxData = useSandboxStore((s) => s.sandboxData);
 
   const t = useTranslations("generation");
 

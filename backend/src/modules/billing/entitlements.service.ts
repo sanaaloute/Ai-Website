@@ -1,6 +1,7 @@
-import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { SupabaseService } from '@/lib/supabase.service';
 import { PrismaService } from '@/lib/prisma.service';
+import { RedisService } from '@/lib/redis.service';
 import {
   FEATURE_LABELS,
   FEATURE_REQUIRED_PLAN,
@@ -13,12 +14,14 @@ import {
   planHasFeature,
 } from '@/lib/plans';
 
-export type PlanQuota = 'generations' | 'sandbox_hours' | 'projects';
+export type PlanQuota = 'generations' | 'sandbox_hours' | 'projects' | 'tokens';
 
 export interface EntitlementUsage {
   generations: number;
   sandboxSeconds: number;
   projects: number;
+  /** AI tokens (prompt + completion) consumed in the current month. */
+  tokens: number;
 }
 
 export interface Entitlements {
@@ -27,6 +30,9 @@ export interface Entitlements {
   features: PlanFeature[];
   limits: PlanDef['limits'];
   usage: EntitlementUsage;
+  /** Convenience copies for the frontend usage meter. */
+  tokensUsedThisMonth: number;
+  tokenAllowance: number | null;
 }
 
 /**
@@ -34,8 +40,15 @@ export interface Entitlements {
  * recognizes `code: 'PLAN_LIMIT'` and opens the upgrade dialog.
  */
 export class PlanLimitException extends HttpException {
-  constructor(params: { feature?: PlanFeature; quota?: PlanQuota; requiredPlan: PlanId; lifetime?: boolean }) {
-    const { feature, quota, requiredPlan, lifetime } = params;
+  constructor(params: {
+    feature?: PlanFeature;
+    quota?: PlanQuota;
+    requiredPlan: PlanId;
+    lifetime?: boolean;
+    /** Overrides the default "…requires the X plan" message. */
+    message?: string;
+  }) {
+    const { feature, quota, requiredPlan, lifetime, message } = params;
     const what = feature
       ? FEATURE_LABELS[feature]
       : lifetime
@@ -48,28 +61,44 @@ export class PlanLimitException extends HttpException {
         feature: feature ?? null,
         quota: quota ?? null,
         requiredPlan,
-        message: `${what} requires the ${PLANS[requiredPlan].label} plan. Upgrade to continue.`,
+        message: message ?? `${what} requires the ${PLANS[requiredPlan].label} plan. Upgrade to continue.`,
       },
       HttpStatus.PAYMENT_REQUIRED,
     );
   }
 }
 
+/** Redis cache TTL (seconds) for the on-demand monthly token sum. */
+const TOKEN_USAGE_CACHE_TTL_SECONDS = 60;
+
 /**
  * Resolves a user's plan, enforces feature gates and tracks monthly usage
  * (generations + sandbox seconds) in the `user_usage` table.
+ *
+ * Token usage is NOT written to `user_usage` (no tokens column); it is
+ * computed on demand by summing `project_generations.total_tokens` for the
+ * current month and cached in Redis for 60s (`usage:tokens:{userId}:{period}`).
  */
 @Injectable()
 export class EntitlementsService {
+  private readonly logger = new Logger(EntitlementsService.name);
+
   constructor(
     private readonly supabase: SupabaseService,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {}
 
   /** Current UTC month bucket, e.g. "2026-07". */
   private currentPeriod(): string {
     const d = new Date();
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
+  /** Start of the current UTC month, for range queries on project_generations. */
+  private currentMonthStartUtc(): Date {
+    const d = new Date();
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
   }
 
   async getPlan(userId: string): Promise<PlanId> {
@@ -81,11 +110,101 @@ export class EntitlementsService {
     return planFromSubscription(data?.subscribed, data?.subscription_type);
   }
 
+  /**
+   * AI tokens consumed in the current month, summed on demand from
+   * `project_generations.total_tokens` (uses the user_id-leading index
+   * `idx_project_generations_user_project`) and cached in Redis for 60s.
+   *
+   * Returns null when the lookup fails (DB error) — callers must treat null
+   * as "unknown" and fail open (see assertTokenBudget for the rationale).
+   */
+  async getMonthlyTokensUsed(userId: string): Promise<number | null> {
+    const cacheKey = `usage:tokens:${userId}:${this.currentPeriod()}`;
+    try {
+      const cached = await this.redis.getClient().get(cacheKey);
+      if (cached !== null) return Number(cached);
+    } catch (e) {
+      // Cache outage must not break usage reads; fall through to the DB sum.
+      this.logger.warn(`Token usage cache read failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    try {
+      const rows = await this.prisma.$queryRaw<{ total: bigint | number | null }[]>`
+        SELECT COALESCE(SUM(total_tokens), 0)::bigint AS total
+        FROM project_generations
+        WHERE user_id = ${userId}::uuid AND created_at >= ${this.currentMonthStartUtc()}
+      `;
+      const total = Number(rows[0]?.total ?? 0);
+      try {
+        await this.redis.getClient().set(cacheKey, String(total), 'EX', TOKEN_USAGE_CACHE_TTL_SECONDS);
+      } catch (e) {
+        this.logger.warn(`Token usage cache write failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return total;
+    } catch (e) {
+      this.logger.warn(`Monthly token usage lookup failed for user ${userId}: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Best-effort BYOK detection: true when the user has at least one stored
+   * provider key for a non-TokenFree provider (`user_provider_keys`).
+   * Generations do not record which credential they ran on, so this is a
+   * user-level approximation, not per-generation attribution. The legacy
+   * `users.ai_website_api_key` column holds a TokenFree (platform-billed)
+   * key, so it does NOT count as BYOK.
+   */
+  private async hasOwnProviderKeys(userId: string): Promise<boolean> {
+    const { count, error } = await this.supabase.admin
+      .from('user_provider_keys')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .neq('provider', 'tokenfree');
+    if (error) throw new Error(error.message);
+    return (count ?? 0) > 0;
+  }
+
+  /**
+   * Throw 402 PLAN_LIMIT (quota: 'tokens') when the user's monthly token
+   * allowance is exhausted. Plans with byokTokensExempt skip the check for
+   * BYOK users (their generations cost the platform nothing).
+   *
+   * FAIL OPEN on lookup errors: a Redis/DB hiccup must not block paying
+   * users, so when usage cannot be determined we log a warning and allow.
+   */
+  async assertTokenBudget(userId: string, plan?: PlanId): Promise<void> {
+    const resolvedPlan = plan ?? (await this.getPlan(userId));
+    const limits = PLANS[resolvedPlan].limits;
+    const allowance = limits.tokensPerMonth;
+    if (allowance === null) return;
+
+    if (limits.byokTokensExempt) {
+      try {
+        if (await this.hasOwnProviderKeys(userId)) return;
+      } catch (e) {
+        this.logger.warn(`BYOK lookup failed for user ${userId}; allowing generation: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+    }
+
+    const used = await this.getMonthlyTokensUsed(userId);
+    if (used === null) return; // lookup failed — fail open (already logged)
+    if (used >= allowance) {
+      const requiredPlan: PlanId =
+        resolvedPlan === 'trial' ? 'basic' : resolvedPlan === 'basic' ? 'standard' : resolvedPlan === 'standard' ? 'pro' : 'pro';
+      throw new PlanLimitException({
+        quota: 'tokens',
+        requiredPlan,
+        message: 'Monthly AI token allowance exhausted',
+      });
+    }
+  }
+
   async getUsage(userId: string, plan?: PlanId): Promise<EntitlementUsage> {
     const resolvedPlan = plan ?? (await this.getPlan(userId));
     const period = this.currentPeriod();
     const hasLifetimeGenerations = PLANS[resolvedPlan].limits.generationsLifetime !== null;
-    const [monthRow, lifetimeRow, projectsRes] = await Promise.all([
+    const [monthRow, lifetimeRow, projectsRes, tokens] = await Promise.all([
       this.prisma.user_usage.findUnique({
         where: { user_id_period: { user_id: userId, period } },
       }),
@@ -98,6 +217,8 @@ export class EntitlementsService {
         .from('projects')
         .select('id', { count: 'exact', head: true })
         .eq('user_id', userId),
+      // Fail open to 0: a broken token lookup must not break the whole usage read.
+      this.getMonthlyTokensUsed(userId).then((t) => t ?? 0),
     ]);
     return {
       generations: hasLifetimeGenerations
@@ -105,6 +226,7 @@ export class EntitlementsService {
         : (monthRow?.generations ?? 0),
       sandboxSeconds: Number(monthRow?.sandbox_seconds ?? 0),
       projects: projectsRes.count ?? 0,
+      tokens,
     };
   }
 
@@ -118,6 +240,8 @@ export class EntitlementsService {
       features: def.features,
       limits: def.limits,
       usage,
+      tokensUsedThisMonth: usage.tokens,
+      tokenAllowance: def.limits.tokensPerMonth,
     };
   }
 
@@ -145,9 +269,13 @@ export class EntitlementsService {
    * bucket; other plans use the current-month bucket. Throws 402 PLAN_LIMIT
    * when the quota is exhausted. Unlimited plans (`generationsPerMonth: null`
    * and no lifetime cap) are still counted for stats.
+   *
+   * Also enforces the monthly AI token allowance (assertTokenBudget) before
+   * the generation counter is consumed.
    */
   async consumeGeneration(userId: string): Promise<void> {
     const plan = await this.getPlan(userId);
+    await this.assertTokenBudget(userId, plan);
     const limits = PLANS[plan].limits;
     const isLifetime = limits.generationsLifetime !== null;
     const limit = limits.generationsLifetime ?? limits.generationsPerMonth;

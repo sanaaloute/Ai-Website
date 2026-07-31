@@ -18,6 +18,7 @@ const types_1 = require("../types");
 const llm_providers_1 = require("./llm-providers");
 const cancellation_1 = require("./cancellation");
 const redis_service_1 = require("./redis.service");
+const provider_breaker_service_1 = require("./provider-breaker.service");
 exports.llmUsageScope = new async_hooks_1.AsyncLocalStorage();
 const LLM_USAGE_KEY = (scopeKey) => `llm:usage:${scopeKey}`;
 const LLM_USAGE_TTL_SECONDS = 24 * 60 * 60;
@@ -66,8 +67,9 @@ class CodeContentExtractor {
     }
 }
 let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
-    constructor(redis) {
+    constructor(redis, breaker) {
         this.redis = redis;
+        this.breaker = breaker;
         this.logger = new common_1.Logger(AiGatewayService_1.name);
     }
     sleep(ms) {
@@ -84,6 +86,8 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
             return;
         this.logger.log(`[llm-usage] ${label ?? 'llm'} ${candidate.provider}/${model} ` +
             `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'} total=${usage.total_tokens ?? '?'}`);
+        this.logger.debug(`[llm-call] provider=${candidate.provider} model=${model} ` +
+            `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'}`);
         const scope = exports.llmUsageScope.getStore();
         const scopeKey = scope?.threadId ?? scope?.jobId;
         if (scope && scopeKey) {
@@ -169,8 +173,18 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
             };
         });
     }
+    async skipOpenProviders(candidates) {
+        const open = await Promise.all(candidates.map((c) => this.breaker.isOpen(c.provider)));
+        if (open.every(Boolean))
+            return candidates;
+        const skipped = candidates.filter((_, idx) => open[idx]).map((c) => c.provider);
+        if (skipped.length > 0) {
+            this.logger.warn(`circuit breaker open — skipping providers: ${skipped.join(', ')}`);
+        }
+        return candidates.filter((_, idx) => !open[idx]);
+    }
     async *chat(prompt, model, apiKey) {
-        const candidates = this.normalizeCandidates(model, apiKey);
+        const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
         const errors = [];
         for (const candidate of candidates) {
             const url = `${candidate.baseUrl}/chat/completions`;
@@ -180,6 +194,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                 Accept: 'text/event-stream',
                 ...candidate.extraHeaders,
             };
+            let countedFailure = false;
             for (const [i, m] of candidate.models.entries()) {
                 const watchdog = this.createStreamWatchdog();
                 try {
@@ -197,6 +212,8 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                     if (!res.ok || !res.body) {
                         const text = await res.text();
                         errors.push(`${candidate.provider}/${m}: ${text.slice(0, 200)}`);
+                        if (res.ok || res.status >= 500 || res.status === 429)
+                            countedFailure = true;
                         if (res.status === 503 || res.status === 429) {
                             await this.sleep(500 * (i + 1));
                         }
@@ -220,8 +237,10 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                             if (!trimmed.startsWith('data:'))
                                 continue;
                             const data = trimmed.slice(5).trim();
-                            if (data === '[DONE]')
+                            if (data === '[DONE]') {
+                                await this.breaker.recordSuccess(candidate.provider);
                                 return;
+                            }
                             try {
                                 const parsed = JSON.parse(data);
                                 const delta = parsed.choices?.[0]?.delta;
@@ -234,6 +253,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                             }
                         }
                     }
+                    await this.breaker.recordSuccess(candidate.provider);
                     return;
                 }
                 catch (err) {
@@ -245,16 +265,19 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                     else {
                         errors.push(`${candidate.provider}/${m}: ${err instanceof Error ? err.message : String(err)}`);
                     }
+                    countedFailure = true;
                 }
                 finally {
                     watchdog.stop();
                 }
             }
+            if (countedFailure)
+                await this.breaker.recordFailure(candidate.provider);
         }
         throw new Error(`All chat models failed: ${errors.join('; ')}`);
     }
     async chatCompletions(messages, model, apiKey) {
-        const candidates = this.normalizeCandidates(model, apiKey);
+        const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
         const errors = [];
         for (const candidate of candidates) {
             const url = `${candidate.baseUrl}/chat/completions`;
@@ -263,6 +286,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                 Authorization: `Bearer ${candidate.apiKey}`,
                 ...candidate.extraHeaders,
             };
+            let countedFailure = false;
             for (const [i, m] of candidate.models.entries()) {
                 try {
                     const res = await fetch(url, {
@@ -280,26 +304,32 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const text = await res.text();
                         errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
                         this.logger.warn(`chatCompletions model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+                        if (res.status >= 500 || res.status === 429)
+                            countedFailure = true;
                         if (res.status === 503 || res.status === 429) {
                             await this.sleep(500 * (i + 1));
                         }
                         continue;
                     }
                     const text = await res.text();
+                    await this.breaker.recordSuccess(candidate.provider);
                     return this.extractContent(text) || text;
                 }
                 catch (err) {
                     const msg = err instanceof Error ? err.message : String(err);
                     errors.push(`${candidate.provider}/${m}: ${msg}`);
                     this.logger.warn(`chatCompletions model ${candidate.provider}/${m} error: ${msg}`);
+                    countedFailure = true;
                 }
             }
+            if (countedFailure)
+                await this.breaker.recordFailure(candidate.provider);
         }
         this.logger.error(`All chatCompletions models failed: ${errors.join('; ')}`);
         throw new Error(`All models failed: ${errors.join('; ')}`);
     }
     async chatCompletionsStream(messages, model, apiKey, onToken, signal, opts) {
-        const candidates = this.normalizeCandidates(model, apiKey);
+        const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
         const errors = [];
         for (const candidate of candidates) {
             const url = `${candidate.baseUrl}/chat/completions`;
@@ -309,6 +339,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                 Accept: 'text/event-stream',
                 ...candidate.extraHeaders,
             };
+            let countedFailure = false;
             for (const [i, m] of candidate.models.entries()) {
                 const watchdog = this.createStreamWatchdog(signal);
                 try {
@@ -330,6 +361,8 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const text = await res.text();
                         errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
                         this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+                        if (res.ok || res.status >= 500 || res.status === 429)
+                            countedFailure = true;
                         if (res.status === 503 || res.status === 429) {
                             await this.sleep(500 * (i + 1));
                         }
@@ -379,6 +412,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                             }
                         }
                     }
+                    await this.breaker.recordSuccess(candidate.provider);
                     this.logUsage(opts?.label, candidate, m, usage);
                     return fullText;
                 }
@@ -387,6 +421,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const msg = `stream ${watchdog.timedOut} timeout`;
                         errors.push(`${candidate.provider}/${m}: ${msg}`);
                         this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} ${msg} — failing over`);
+                        countedFailure = true;
                     }
                     else if ((0, cancellation_1.isCancellation)(err) || signal?.aborted) {
                         throw (0, cancellation_1.isCancellation)(err) ? err : new cancellation_1.CancelledError();
@@ -395,18 +430,21 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const msg = err instanceof Error ? err.message : String(err);
                         errors.push(`${candidate.provider}/${m}: ${msg}`);
                         this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} error: ${msg}`);
+                        countedFailure = true;
                     }
                 }
                 finally {
                     watchdog.stop();
                 }
             }
+            if (countedFailure)
+                await this.breaker.recordFailure(candidate.provider);
         }
         this.logger.error(`All chatCompletionsStream models failed: ${errors.join('; ')}`);
         throw new Error(`All models failed: ${errors.join('; ')}`);
     }
     async chatCompletionsWithToolsStream(messages, tools, model, apiKey, onToken, onToolCall, onFileStart, signal, opts) {
-        const candidates = this.normalizeCandidates(model, apiKey);
+        const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
         const errors = [];
         for (const candidate of candidates) {
             const url = `${candidate.baseUrl}/chat/completions`;
@@ -416,6 +454,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                 Accept: 'text/event-stream',
                 ...candidate.extraHeaders,
             };
+            let countedFailure = false;
             for (const [i, m] of candidate.models.entries()) {
                 const watchdog = this.createStreamWatchdog(signal);
                 try {
@@ -439,6 +478,8 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const text = await res.text();
                         errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
                         this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+                        if (res.ok || res.status >= 500 || res.status === 429)
+                            countedFailure = true;
                         if (res.status === 503 || res.status === 429) {
                             await this.sleep(500 * (i + 1));
                         }
@@ -601,6 +642,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                             arguments: tc.arguments ?? '',
                         },
                     }));
+                    await this.breaker.recordSuccess(candidate.provider);
                     this.logUsage(opts?.label, candidate, m, usage);
                     return { content: content || null, toolCalls, toolResults };
                 }
@@ -609,6 +651,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const msg = `stream ${watchdog.timedOut} timeout`;
                         errors.push(`${candidate.provider}/${m}: ${msg}`);
                         this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} ${msg} — failing over`);
+                        countedFailure = true;
                     }
                     else if ((0, cancellation_1.isCancellation)(err) || signal?.aborted) {
                         throw (0, cancellation_1.isCancellation)(err) ? err : new cancellation_1.CancelledError();
@@ -617,18 +660,21 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const msg = err instanceof Error ? err.message : String(err);
                         errors.push(`${candidate.provider}/${m}: ${msg}`);
                         this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} error: ${msg}`);
+                        countedFailure = true;
                     }
                 }
                 finally {
                     watchdog.stop();
                 }
             }
+            if (countedFailure)
+                await this.breaker.recordFailure(candidate.provider);
         }
         this.logger.error(`All chatCompletionsWithToolsStream models failed: ${errors.join('; ')}`);
         throw new Error(`All models failed: ${errors.join('; ')}`);
     }
     async chatCompletionsWithTools(messages, tools, model, apiKey) {
-        const candidates = this.normalizeCandidates(model, apiKey);
+        const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
         const errors = [];
         for (const candidate of candidates) {
             const url = `${candidate.baseUrl}/chat/completions`;
@@ -637,6 +683,7 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                 Authorization: `Bearer ${candidate.apiKey}`,
                 ...candidate.extraHeaders,
             };
+            let countedFailure = false;
             for (const [i, m] of candidate.models.entries()) {
                 try {
                     const res = await fetch(url, {
@@ -656,6 +703,8 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                         const text = await res.text();
                         errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
                         this.logger.warn(`chatCompletionsWithTools model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+                        if (res.status >= 500 || res.status === 429)
+                            countedFailure = true;
                         if (res.status === 503 || res.status === 429) {
                             await this.sleep(500 * (i + 1));
                         }
@@ -667,14 +716,18 @@ let AiGatewayService = AiGatewayService_1 = class AiGatewayService {
                     const toolCalls = Array.isArray(message?.tool_calls)
                         ? message.tool_calls.filter((tc) => tc.type === 'function')
                         : [];
+                    await this.breaker.recordSuccess(candidate.provider);
                     return { content, toolCalls };
                 }
                 catch (err) {
                     const msg = err instanceof Error ? err.message : String(err);
                     errors.push(`${candidate.provider}/${m}: ${msg}`);
                     this.logger.warn(`chatCompletionsWithTools model ${candidate.provider}/${m} error: ${msg}`);
+                    countedFailure = true;
                 }
             }
+            if (countedFailure)
+                await this.breaker.recordFailure(candidate.provider);
         }
         this.logger.error(`All chatCompletionsWithTools models failed: ${errors.join('; ')}`);
         throw new Error(`All models failed: ${errors.join('; ')}`);
@@ -939,6 +992,7 @@ AiGatewayService.NON_STREAMING_LLM_TIMEOUT_MS = 2 * 60 * 1000;
 AiGatewayService.VALIDATION_LLM_TIMEOUT_MS = 30 * 1000;
 exports.AiGatewayService = AiGatewayService = AiGatewayService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [redis_service_1.RedisService])
+    __metadata("design:paramtypes", [redis_service_1.RedisService,
+        provider_breaker_service_1.ProviderBreakerService])
 ], AiGatewayService);
 //# sourceMappingURL=ai-gateway.service.js.map

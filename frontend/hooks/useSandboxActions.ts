@@ -5,7 +5,12 @@ import type { GenerationProgress } from '@/hooks/useGenerationProgress';
 import { useSandboxStatus } from './useSandboxStatus';
 import { useSandboxCreation } from './useSandboxCreation';
 import { useSandboxFiles } from './useSandboxFiles';
-import { deleteSandboxFile as apiDeleteSandboxFile, renameSandboxFile as apiRenameSandboxFile } from '@/lib/api/client';
+import {
+  deleteSandboxFile as apiDeleteSandboxFile,
+  renameSandboxFile as apiRenameSandboxFile,
+  writeSandboxFile,
+} from '@/lib/api/client';
+import { dropPendingSave, takePendingSave } from '@/components/generation/codeEditorUtils';
 
 export interface SandboxActionsDeps {
   // Sandbox state
@@ -271,6 +276,14 @@ export function useSandboxActions(deps: SandboxActionsDeps) {
           throw new Error((res.error as { error?: string } | undefined)?.error || `Rename failed (${res.status})`);
         }
 
+        // Cancel any debounced autosave for the old path so a late flush can
+        // never re-create it with stale content, and flush the latest edits
+        // to the new path before the editor reloads the renamed file.
+        const pending = takePendingSave(oldPath);
+        if (pending && pending.sandboxId === sandboxId) {
+          await writeSandboxFile(sandboxId, newPath, pending.content);
+        }
+
         if (selectedFile === oldPath) {
           setSelectedFile(newPath);
         } else if (selectedFile?.startsWith(`${oldPath}/`)) {
@@ -303,6 +316,10 @@ export function useSandboxActions(deps: SandboxActionsDeps) {
         if (!res.ok) {
           throw new Error((res.error as { error?: string } | undefined)?.error || `Delete failed (${res.status})`);
         }
+
+        // Drop any debounced autosave for the deleted path so a late flush
+        // (e.g. on editor unmount) cannot re-create it.
+        dropPendingSave(path);
 
         if (selectedFile === path || selectedFile?.startsWith(`${path}/`)) {
           setSelectedFile(null);

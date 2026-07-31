@@ -12,46 +12,39 @@ import { ChatMessageItem } from './ChatMessageItem';
 import { AgentStreamCards } from './AgentStreamCards';
 import { AgentQuestionnaire } from './AgentQuestionnaire';
 import { Square } from 'lucide-react';
+import { useWorkspaceUiStore } from '@/stores/workspaceUiStore';
 
-export interface ChatSidebarWorkspace {
+export interface GenerationChatSidebarProps {
   conversationContext: ConversationContext;
-  screenshotCollapsed: boolean;
-  setScreenshotCollapsed: (collapsed: boolean) => void;
   mainChatVisibleMessages: ChatMessage[];
   chatMessagesRef: React.RefObject<HTMLDivElement>;
   codeApplicationState: CodeApplicationState;
   generationProgress: GenerationProgress;
-  generationEstimatedPercent: number;
   aiChatInput: string;
   setAiChatInput: (value: string) => void;
   sendChatMessage: () => Promise<void>;
   abortChatMessage?: () => void;
-  loading: boolean;
   generationChatInputRef: React.RefObject<HTMLTextAreaElement>;
-}
-
-interface GenerationChatSidebarProps {
-  workspace: ChatSidebarWorkspace;
   width?: number;
 }
 
-function GenerationChatSidebarComponent({ workspace, width = 384 }: GenerationChatSidebarProps) {
-  const {
-    conversationContext,
-    screenshotCollapsed,
-    setScreenshotCollapsed,
-    mainChatVisibleMessages,
-    chatMessagesRef,
-    codeApplicationState,
-    generationProgress,
-    generationEstimatedPercent,
-    aiChatInput,
-    setAiChatInput,
-    sendChatMessage,
-    abortChatMessage,
-    loading,
-    generationChatInputRef,
-  } = workspace;
+function GenerationChatSidebarComponent({
+  conversationContext,
+  mainChatVisibleMessages,
+  chatMessagesRef,
+  codeApplicationState,
+  generationProgress,
+  aiChatInput,
+  setAiChatInput,
+  sendChatMessage,
+  abortChatMessage,
+  generationChatInputRef,
+  width = 384,
+}: GenerationChatSidebarProps) {
+  const screenshotCollapsed = useWorkspaceUiStore((s) => s.screenshotCollapsed);
+  const setScreenshotCollapsed = useWorkspaceUiStore((s) => s.setScreenshotCollapsed);
+  const loading = useWorkspaceUiStore((s) => s.loading);
+  const generationEstimatedPercent = generationProgress.estimatedPercent;
   const t = useTranslations('generation');
 
   // Auto-scroll the main stream so it follows the generation progress.

@@ -7,7 +7,7 @@ import {
 
 interface UpgradePrompt {
   feature: PlanFeatureId | null;
-  quota: "generations" | "sandbox_hours" | "projects" | null;
+  quota: "generations" | "sandbox_hours" | "projects" | "tokens" | null;
   requiredPlan: "basic" | "standard" | "pro";
   message: string;
 }

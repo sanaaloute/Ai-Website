@@ -19,6 +19,7 @@ exports.AgentStateAnnotation = langgraph_1.Annotation.Root({
     needsIntegration: (langgraph_1.Annotation),
     userPocketbaseConnected: (langgraph_1.Annotation),
     dbSchemaTemplate: (langgraph_1.Annotation),
+    managedDatabase: (0, langgraph_1.Annotation)(),
     templateDigest: (0, langgraph_1.Annotation)(),
     designSpec: (0, langgraph_1.Annotation)(),
     databaseStatus: (langgraph_1.Annotation),
@@ -70,6 +71,7 @@ exports.AgentStateAnnotation = langgraph_1.Annotation.Root({
     previewUrl: (langgraph_1.Annotation),
     summary: (langgraph_1.Annotation),
     error: (langgraph_1.Annotation),
+    budgetExhausted: (0, langgraph_1.Annotation)(),
     messages: (0, langgraph_1.Annotation)({
         reducer: (left, right) => left.concat(right),
         default: () => [],

@@ -6,6 +6,26 @@ export async function databaseInitializerNode(state: AgentState, deps: GraphDepe
   const category = state.websiteCategory || 'generic';
   const workflow = state.workflow || 'new_app';
 
+  // A provisioned managed Postgres database replaces PocketBase for this
+  // project: DATABASE_URL was already written to the sandbox .env at run
+  // start (agent.service), so there is nothing to verify or seed here.
+  if (state.managedDatabase) {
+    const message =
+      'Managed Postgres database provisioned (DATABASE_URL in .env); skipping PocketBase setup.';
+    deps.logger.log(message);
+    return {
+      databaseReady: true,
+      databaseStatus: {
+        checked: true,
+        collections: [],
+        allExist: true,
+        dataAvailable: false,
+        message,
+      },
+      messages: [{ role: 'assistant', content: message }],
+    };
+  }
+
   // Only verify/seeds for flows that are backed by a database (PocketBase).
   const shouldInitialize =
     !!state.needsIntegration ||

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo } from "react";
+import React, { memo, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, CheckCircle2, XCircle, ExternalLink, GripVertical } from "lucide-react";
 import {
@@ -10,15 +10,17 @@ import {
   DatabaseConnectionValue,
 } from "@/components/builder/GenerationDialogs";
 import { VercelDeployDialog } from "@/components/builder/VercelDeployDialog";
-import { CloudProjectListItem } from "@/hooks/useCloudProjects";
+import type { ConversationContext } from "@/hooks/useWorkspaceChat";
 import { AI_WEBSITE_API_KEY_SITE_URL } from "@/lib/ai/aiWebsiteApiKey";
+import { useCloudProjectsStore } from "@/stores/cloudProjectsStore";
+import { useWorkspaceUiStore, type VercelDeployCard } from "@/stores/workspaceUiStore";
 
 const AI_WEBSITE_KEY_SITE = AI_WEBSITE_API_KEY_SITE_URL;
 
 /* ── Draggable Vercel deploy status card ─────────────────────────────── */
 
 type DeployCardProps = {
-  card: NonNullable<DialogOverlaysWorkspace['vercelDeployCard']>;
+  card: VercelDeployCard;
   onClose: () => void;
 };
 
@@ -169,93 +171,86 @@ function DraggableDeployCard({ card, onClose }: DeployCardProps) {
   );
 }
 
-export interface DialogOverlaysWorkspace {
-  showApiKeyDialog: boolean;
-  setShowApiKeyDialog: React.Dispatch<React.SetStateAction<boolean>>;
-  apiKeyInput: string;
-  setApiKeyInput: React.Dispatch<React.SetStateAction<string>>;
-  apiKeyError: string | null;
-  apiKeySaving: boolean;
+export interface GenerationDialogOverlaysProps {
+  conversationContext: {
+    databaseConnection?: ConversationContext['databaseConnection'];
+    currentProject?: string;
+    siteTitle?: string;
+  };
   saveAiWebsiteApiKey: () => Promise<void>;
-  showQuotaDialog: boolean;
-  setShowQuotaDialog: React.Dispatch<React.SetStateAction<boolean>>;
-  quotaErrorText: string | null;
-  zipNotice: { status: "preparing" | "ready" | "error"; message: string } | null;
-  databaseDialogOpen: boolean;
-  setDatabaseDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  githubPushDialogOpen: boolean;
-  setGithubPushDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  projectNameDialogOpen: boolean;
-  setProjectNameDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  projectNameSuggestion: string | null;
-  siteTitleSuggestion: string | null;
-  projectNameConfirming: boolean;
-  confirmProjectNameAndContinue: (name: string, siteTitle: string) => Promise<void>;
-  cancelProjectNameAndPendingAction: () => void;
-  renameProjectDialogOpen: boolean;
-  setRenameProjectDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  renameProjectTarget: CloudProjectListItem | null;
-  setRenameProjectTarget: React.Dispatch<
-    React.SetStateAction<CloudProjectListItem | null>
-  >;
-  suggestProjectName: () => string;
-  submitProjectRename: (name: string) => Promise<void>;
   saveDatabaseConnection: (v: DatabaseConnectionValue) => void;
   executeGithubPush: (repoName: string) => Promise<void>;
   executeVercelDeploy: (customDomain: string) => Promise<void>;
   defaultGithubRepoName: string;
-  integrationBusy: 'github' | 'vercel' | null;
-  vercelDeployDialogOpen: boolean;
-  setVercelDeployDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  githubPushResult: { type: 'success' | 'error'; message: string } | null;
-  setGithubPushResult: React.Dispatch<React.SetStateAction<{ type: 'success' | 'error'; message: string } | null>>;
-  vercelDeployResult: { type: 'success' | 'error'; message: string } | null;
-  setVercelDeployResult: React.Dispatch<React.SetStateAction<{ type: 'success' | 'error'; message: string } | null>>;
-  vercelDeployCard: {
-    status: "deploying" | "success" | "failed";
-    message: string;
-    domainUrl?: string;
-    projectName?: string;
-    siteTitle?: string;
-    appUuid?: string;
-    deploymentStatus?: string;
-    commitMessage?: string;
-    isPolling?: boolean;
-  } | null;
-  setVercelDeployCard: React.Dispatch<
-    React.SetStateAction<{
-      status: "deploying" | "success" | "failed";
-      message: string;
-      domainUrl?: string;
-      projectName?: string;
-      siteTitle?: string;
-      appUuid?: string;
-      deploymentStatus?: string;
-      commitMessage?: string;
-      isPolling?: boolean;
-    } | null>
-  >;
-  currentSessionProjectId: string | null;
-  currentProjectVercelInfo: {
-    appUuid?: string | null;
-    domainUrl?: string | null;
-  } | null;
-  conversationContext: {
-    databaseConnection?: DatabaseConnectionValue | null;
-    currentProject?: string;
-    siteTitle?: string;
-  };
+  confirmProjectNameAndContinue: (name: string, siteTitle: string) => Promise<void>;
+  cancelProjectNameAndPendingAction: () => void;
+  suggestProjectName: () => string;
+  submitProjectRename: (name: string) => Promise<void>;
 }
 
 function GenerationDialogOverlays({
-  workspace,
-}: {
-  workspace: DialogOverlaysWorkspace;
-}) {
+  conversationContext,
+  saveAiWebsiteApiKey,
+  saveDatabaseConnection,
+  executeGithubPush,
+  executeVercelDeploy,
+  defaultGithubRepoName,
+  confirmProjectNameAndContinue,
+  cancelProjectNameAndPendingAction,
+  suggestProjectName,
+  submitProjectRename,
+}: GenerationDialogOverlaysProps) {
+  const showApiKeyDialog = useWorkspaceUiStore((s) => s.showApiKeyDialog);
+  const setShowApiKeyDialog = useWorkspaceUiStore((s) => s.setShowApiKeyDialog);
+  const apiKeyInput = useWorkspaceUiStore((s) => s.apiKeyInput);
+  const setApiKeyInput = useWorkspaceUiStore((s) => s.setApiKeyInput);
+  const apiKeyError = useWorkspaceUiStore((s) => s.apiKeyError);
+  const apiKeySaving = useWorkspaceUiStore((s) => s.apiKeySaving);
+  const showQuotaDialog = useWorkspaceUiStore((s) => s.showQuotaDialog);
+  const setShowQuotaDialog = useWorkspaceUiStore((s) => s.setShowQuotaDialog);
+  const quotaErrorText = useWorkspaceUiStore((s) => s.quotaErrorText);
+  const zipNotice = useWorkspaceUiStore((s) => s.zipNotice);
+  const databaseDialogOpen = useWorkspaceUiStore((s) => s.databaseDialogOpen);
+  const setDatabaseDialogOpen = useWorkspaceUiStore((s) => s.setDatabaseDialogOpen);
+  const githubPushDialogOpen = useWorkspaceUiStore((s) => s.githubPushDialogOpen);
+  const setGithubPushDialogOpen = useWorkspaceUiStore((s) => s.setGithubPushDialogOpen);
+  const githubPushResult = useWorkspaceUiStore((s) => s.githubPushResult);
+  const setGithubPushResult = useWorkspaceUiStore((s) => s.setGithubPushResult);
+  const vercelDeployDialogOpen = useWorkspaceUiStore((s) => s.vercelDeployDialogOpen);
+  const setVercelDeployDialogOpen = useWorkspaceUiStore((s) => s.setVercelDeployDialogOpen);
+  const vercelDeployResult = useWorkspaceUiStore((s) => s.vercelDeployResult);
+  const setVercelDeployResult = useWorkspaceUiStore((s) => s.setVercelDeployResult);
+  const vercelDeployCard = useWorkspaceUiStore((s) => s.vercelDeployCard);
+  const setVercelDeployCard = useWorkspaceUiStore((s) => s.setVercelDeployCard);
+  const projectNameDialogOpen = useWorkspaceUiStore((s) => s.projectNameDialogOpen);
+  const setProjectNameDialogOpen = useWorkspaceUiStore((s) => s.setProjectNameDialogOpen);
+  const projectNameSuggestion = useWorkspaceUiStore((s) => s.projectNameSuggestion);
+  const siteTitleSuggestion = useWorkspaceUiStore((s) => s.siteTitleSuggestion);
+  const projectNameConfirming = useWorkspaceUiStore((s) => s.projectNameConfirming);
+  const renameProjectDialogOpen = useWorkspaceUiStore((s) => s.renameProjectDialogOpen);
+  const setRenameProjectDialogOpen = useWorkspaceUiStore((s) => s.setRenameProjectDialogOpen);
+  const renameProjectTarget = useWorkspaceUiStore((s) => s.renameProjectTarget);
+  const setRenameProjectTarget = useWorkspaceUiStore((s) => s.setRenameProjectTarget);
+  const integrationBusy = useWorkspaceUiStore((s) => s.integrationBusy);
+  const currentSessionProjectId = useWorkspaceUiStore((s) => s.currentSessionProjectId);
+  const cloudProjects = useCloudProjectsStore((s) => s.cloudProjects);
+
+  const currentProjectVercelInfo = useMemo(() => {
+    const current = cloudProjects.find(
+      (p) => p.projectId === currentSessionProjectId
+    );
+    return current
+      ? {
+          appUuid: current.vercelProjectId,
+          domainUrl: current.vercelDomainUrl,
+        }
+      : null;
+  }, [cloudProjects, currentSessionProjectId]);
+
   const t = useTranslations("generation");
   return (
     <>
-      {workspace.showApiKeyDialog && (
+      {showApiKeyDialog && (
         <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-md">
           <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-zinc-950/95 p-5 shadow-2xl">
             <h3 className="text-lg font-semibold text-white">
@@ -270,15 +265,15 @@ function GenerationDialogOverlays({
               </label>
               <input
                 type="password"
-                value={workspace.apiKeyInput}
-                onChange={(e) => workspace.setApiKeyInput(e.target.value)}
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-sm text-white outline-none transition focus:border-glow-cyan/60"
                 placeholder={t("dialogs.apiKeyPlaceholder")}
                 autoFocus
               />
-              {workspace.apiKeyError && (
+              {apiKeyError && (
                 <p className="mt-2 text-xs text-red-300">
-                  {workspace.apiKeyError}
+                  {apiKeyError}
                 </p>
               )}
             </div>
@@ -294,21 +289,21 @@ function GenerationDialogOverlays({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => workspace.setShowApiKeyDialog(false)}
-                  disabled={workspace.apiKeySaving}
+                  onClick={() => setShowApiKeyDialog(false)}
+                  disabled={apiKeySaving}
                   className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/5 disabled:opacity-60"
                 >
                   {t("dialogs.close")}
                 </button>
                 <button
                   type="button"
-                  onClick={() => void workspace.saveAiWebsiteApiKey()}
+                  onClick={() => void saveAiWebsiteApiKey()}
                   disabled={
-                    workspace.apiKeySaving || !workspace.apiKeyInput.trim()
+                    apiKeySaving || !apiKeyInput.trim()
                   }
                   className="rounded-lg bg-gradient-to-r from-primary via-primary-soft to-primary-accent px-3 py-2 text-xs font-semibold text-white shadow-soft-glow transition disabled:opacity-60"
                 >
-                  {workspace.apiKeySaving ? t("dialogs.validating") : t("dialogs.saveKey")}
+                  {apiKeySaving ? t("dialogs.validating") : t("dialogs.saveKey")}
                 </button>
               </div>
             </div>
@@ -316,7 +311,7 @@ function GenerationDialogOverlays({
         </div>
       )}
 
-      {workspace.showQuotaDialog && (
+      {showQuotaDialog && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-md">
           <div className="w-full max-w-lg rounded-2xl border border-red-400/35 bg-zinc-950/95 p-5 shadow-2xl">
             <h3 className="text-lg font-semibold text-white">
@@ -325,9 +320,9 @@ function GenerationDialogOverlays({
             <p className="mt-2 text-sm text-zinc-300">
               {t("dialogs.quotaDescription")}
             </p>
-            {workspace.quotaErrorText ? (
+            {quotaErrorText ? (
               <p className="mt-3 rounded-lg border border-red-400/25 bg-red-950/35 px-3 py-2 text-xs text-red-200">
-                {workspace.quotaErrorText}
+                {quotaErrorText}
               </p>
             ) : null}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
@@ -341,7 +336,7 @@ function GenerationDialogOverlays({
               </a>
               <button
                 type="button"
-                onClick={() => workspace.setShowQuotaDialog(false)}
+                onClick={() => setShowQuotaDialog(false)}
                 className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/5"
               >
                 {t("dialogs.close")}
@@ -351,107 +346,107 @@ function GenerationDialogOverlays({
         </div>
       )}
 
-      {workspace.vercelDeployCard && (
+      {vercelDeployCard && (
         <DraggableDeployCard
-          card={workspace.vercelDeployCard}
-          onClose={() => workspace.setVercelDeployCard(null)}
+          card={vercelDeployCard}
+          onClose={() => setVercelDeployCard(null)}
         />
       )}
 
-      {workspace.zipNotice && (
+      {zipNotice && (
         <div className="pointer-events-none fixed right-5 top-[192px] z-[220]">
           <div
             className={`flex min-w-[260px] max-w-[320px] items-center gap-3 rounded-xl border px-3 py-2.5 text-sm shadow-xl backdrop-blur-md ${
-              workspace.zipNotice.status === "error"
+              zipNotice.status === "error"
                 ? "border-red-400/40 bg-red-950/85 text-red-100"
-                : workspace.zipNotice.status === "ready"
+                : zipNotice.status === "ready"
                   ? "border-emerald-400/40 bg-emerald-950/85 text-emerald-100"
                   : "border-glow-cyan/35 bg-zinc-900/90 text-zinc-100"
             }`}
           >
             <div className="mt-0.5">
-              {workspace.zipNotice.status === "preparing" ? (
+              {zipNotice.status === "preparing" ? (
                 <span className="inline-block h-4 w-4 rounded-full border-2 border-glow-cyan/80 border-t-transparent animate-spin" />
-              ) : workspace.zipNotice.status === "ready" ? (
+              ) : zipNotice.status === "ready" ? (
                 <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
               ) : (
                 <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-300 shadow-[0_0_10px_rgba(252,165,165,0.8)]" />
               )}
             </div>
-            <p className="leading-snug">{workspace.zipNotice.message}</p>
+            <p className="leading-snug">{zipNotice.message}</p>
           </div>
         </div>
       )}
 
       <DatabaseConnectionDialog
-        open={workspace.databaseDialogOpen}
-        onOpenChange={workspace.setDatabaseDialogOpen}
-        value={workspace.conversationContext.databaseConnection ?? null}
-        onSave={workspace.saveDatabaseConnection}
+        open={databaseDialogOpen}
+        onOpenChange={setDatabaseDialogOpen}
+        value={conversationContext.databaseConnection ?? null}
+        onSave={saveDatabaseConnection}
       />
       <GithubPushDialog
-        open={workspace.githubPushDialogOpen}
-        onOpenChange={workspace.setGithubPushDialogOpen}
-        defaultRepoName={workspace.defaultGithubRepoName}
-        onConfirmPush={workspace.executeGithubPush}
-        pushing={workspace.integrationBusy === "github"}
-        result={workspace.githubPushResult}
-        onClearResult={() => workspace.setGithubPushResult(null)}
+        open={githubPushDialogOpen}
+        onOpenChange={setGithubPushDialogOpen}
+        defaultRepoName={defaultGithubRepoName}
+        onConfirmPush={executeGithubPush}
+        pushing={integrationBusy === "github"}
+        result={githubPushResult}
+        onClearResult={() => setGithubPushResult(null)}
       />
       <VercelDeployDialog
-        open={workspace.vercelDeployDialogOpen}
-        onOpenChange={(open) => workspace.setVercelDeployDialogOpen(open)}
-        projectName={workspace.conversationContext.currentProject || 'ai-website-app'}
-        existingDomainUrl={workspace.currentProjectVercelInfo?.domainUrl}
-        existingAppUuid={workspace.currentProjectVercelInfo?.appUuid}
-        projectId={workspace.currentSessionProjectId}
-        onConfirmDeploy={(domain) => workspace.executeVercelDeploy(domain)}
-        deploying={workspace.integrationBusy === 'vercel'}
-        result={workspace.vercelDeployResult}
-        onClearResult={() => workspace.setVercelDeployResult(null)}
+        open={vercelDeployDialogOpen}
+        onOpenChange={(open) => setVercelDeployDialogOpen(open)}
+        projectName={conversationContext.currentProject || 'ai-website-app'}
+        existingDomainUrl={currentProjectVercelInfo?.domainUrl}
+        existingAppUuid={currentProjectVercelInfo?.appUuid}
+        projectId={currentSessionProjectId}
+        onConfirmDeploy={(domain) => executeVercelDeploy(domain)}
+        deploying={integrationBusy === 'vercel'}
+        result={vercelDeployResult}
+        onClearResult={() => setVercelDeployResult(null)}
       />
       <ProjectNameDialog
-        open={workspace.projectNameDialogOpen}
+        open={projectNameDialogOpen}
         onOpenChange={(open) => {
           if (!open) {
-            workspace.cancelProjectNameAndPendingAction();
+            cancelProjectNameAndPendingAction();
             return;
           }
-          workspace.setProjectNameDialogOpen(true);
+          setProjectNameDialogOpen(true);
         }}
-        title={workspace.currentSessionProjectId ? t('dialogs.projectNameUpdateTitle') : t('dialogs.projectNameTitle')}
+        title={currentSessionProjectId ? t('dialogs.projectNameUpdateTitle') : t('dialogs.projectNameTitle')}
         description={
-          workspace.currentSessionProjectId
+          currentSessionProjectId
             ? t('dialogs.projectNameUpdateDescription')
             : t('dialogs.projectNameDescription')
         }
-        confirmButtonLabel={workspace.currentSessionProjectId ? t('dialogs.projectNameUpdateConfirm') : t('dialogs.projectNameConfirm')}
+        confirmButtonLabel={currentSessionProjectId ? t('dialogs.projectNameUpdateConfirm') : t('dialogs.projectNameConfirm')}
         suggestedName={
-          workspace.projectNameSuggestion || workspace.suggestProjectName()
+          projectNameSuggestion || suggestProjectName()
         }
-        suggestedSiteTitle={workspace.siteTitleSuggestion || workspace.projectNameSuggestion || workspace.suggestProjectName()}
-        confirming={workspace.projectNameConfirming}
-        onConfirm={(name, siteTitle) => void workspace.confirmProjectNameAndContinue(name, siteTitle)}
+        suggestedSiteTitle={siteTitleSuggestion || projectNameSuggestion || suggestProjectName()}
+        confirming={projectNameConfirming}
+        onConfirm={(name, siteTitle) => void confirmProjectNameAndContinue(name, siteTitle)}
       />
       <ProjectNameDialog
-        open={workspace.renameProjectDialogOpen}
+        open={renameProjectDialogOpen}
         onOpenChange={(open) => {
           if (!open) {
-            workspace.setRenameProjectDialogOpen(false);
-            workspace.setRenameProjectTarget(null);
+            setRenameProjectDialogOpen(false);
+            setRenameProjectTarget(null);
             return;
           }
-          workspace.setRenameProjectDialogOpen(true);
+          setRenameProjectDialogOpen(true);
         }}
         title={t("dialogs.renameTitle")}
         description={t("dialogs.renameDescription")}
         suggestedName={
-          (workspace.renameProjectTarget?.projectName || t("dialogs.untitledProject")).trim() ||
+          (renameProjectTarget?.projectName || t("dialogs.untitledProject")).trim() ||
           t("dialogs.untitledProject")
         }
         confirmButtonLabel={t("dialogs.renameConfirm")}
         confirmingButtonLabel={t("dialogs.renameConfirming")}
-        onConfirm={(name) => void workspace.submitProjectRename(name)}
+        onConfirm={(name) => void submitProjectRename(name)}
       />
     </>
   );

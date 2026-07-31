@@ -70,6 +70,15 @@ export async function finalizeNode(state: AgentState, deps: GraphDependencies): 
       if (issues.length) summary += `. ${issues.length} review notes available.`;
     }
 
+    // Budget short-circuit (wrapNode routed here early): tell the user the run
+    // stopped to control cost, then report whatever was completed.
+    if (state.budgetExhausted) {
+      summary =
+        '⚠️ Generation stopped early to control cost — the token budget for this run was reached. ' +
+        'Everything completed so far is below; ask me to continue in a new message and I will pick up from here.\n\n' +
+        summary;
+    }
+
     const todos = (state.todos ?? []).map((todo) => ({ ...todo, status: 'completed' }));
 
     return {

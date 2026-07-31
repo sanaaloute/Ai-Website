@@ -12,6 +12,7 @@ export declare class AgentProcessor extends WorkerHost {
     private readonly prisma;
     private readonly redis;
     private readonly logger;
+    private readonly pendingOutcomes;
     constructor(agentService: AgentService, agentJobService: AgentJobService, rateLimitService: RateLimitService, prisma: PrismaService, redis: RedisService);
     process(job: Job<AgentJobData>): Promise<{
         status: string;
@@ -21,6 +22,6 @@ export declare class AgentProcessor extends WorkerHost {
     private failJob;
     onFailed(job: Job<AgentJobData> | undefined, error: Error): Promise<void>;
     private recordDeadJob;
-    private flushTokenUsage;
+    private flushGenerationMetrics;
     onStalled(job: Job<AgentJobData> | undefined): void;
 }

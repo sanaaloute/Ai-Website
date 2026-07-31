@@ -2,83 +2,61 @@
 
 import React, { memo } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAtomValue } from 'jotai';
 import { AlertTriangle } from 'lucide-react';
 import { GenerationCognitionLoader, GenerationPreviewWait } from '@/components/builder/GenerationCognitionLoader';
 import { SandboxApplyOverlay } from '@/components/builder/GenerationCognitionLoader';
 import { ComponentPreviewAskCard } from '@/components/visual-editing/ComponentPreviewAskCard';
 import { VisualEditingToolbar } from '@/components/visual-editing/VisualEditingToolbar';
 import type { CodeApplicationState, GenerationProgress } from '@/hooks/useGenerationProgress';
-import type { SandboxData } from '@/hooks/useWorkspaceSandbox';
+import { visualEditingSelectedComponentAtom } from '@/lib/visual-editing/visualEditingAtoms';
+import { useSandboxStore } from '@/stores/sandboxStore';
+import { useWorkspaceFilesStore } from '@/stores/workspaceFilesStore';
+import { useWorkspaceUiStore } from '@/stores/workspaceUiStore';
 
 export interface GenerationPreviewPanelProps {
-  sandboxData: SandboxData | null;
   iframeRef: React.RefObject<HTMLIFrameElement>;
   onPreviewIframeLoad: () => void;
-  // Loading states
-  isCapturingScreenshot: boolean;
-  isPreparingDesign: boolean;
-  isStartingNewGeneration: boolean;
-  loading: boolean;
-  loadingStage: string | null;
-  // Screenshot
-  urlScreenshot: string | null;
-  isScreenshotLoaded: boolean;
-  setIsScreenshotLoaded: (v: boolean) => void;
-  screenshotError: string | null;
   // Generation
   generationProgress: GenerationProgress;
+  // Apply overlay
+  codeApplicationState: CodeApplicationState;
   // Errors / health
-  previewError: string | null;
-  previewHealthIssue: string | null;
-  setPreviewError: (v: string | null) => void;
-  setPreviewHealthIssue: (v: string | null) => void;
   handleCopyPreviewError: () => void;
   handleFixPreviewError: () => void;
   handleFixPreviewHealthIssue: () => void;
-  // Review max reached
-  reviewMaxReached?: boolean;
-  reviewMaxIssues?: string[];
-  onContinueFixing?: () => void;
-  onStopAndRender?: () => void;
-  // Apply overlay
-  codeApplicationState: CodeApplicationState;
-  // Visual editing
-  visualSelectMode: boolean;
-  visualEditingSelectedComponent: { id: string; name: string; relativePath: string; lineNumber: number; columnNumber: number; runtimeId?: string } | null;
-  sandboxFiles: Record<string, string>;
-  fileStructure: string;
   // Actions
   reloadPreview: () => void;
 }
 
 function GenerationPreviewPanelComponent({
-  sandboxData,
   iframeRef,
   onPreviewIframeLoad,
-  isCapturingScreenshot,
-  isPreparingDesign,
-  isStartingNewGeneration,
-  loading,
-  loadingStage,
-  urlScreenshot,
-  isScreenshotLoaded,
-  setIsScreenshotLoaded,
-  screenshotError,
   generationProgress,
-  previewError,
-  previewHealthIssue,
-  setPreviewError,
-  setPreviewHealthIssue,
+  codeApplicationState,
   handleCopyPreviewError,
   handleFixPreviewError,
   handleFixPreviewHealthIssue,
-  codeApplicationState,
-  visualSelectMode,
-  visualEditingSelectedComponent,
-  sandboxFiles,
-  fileStructure,
   reloadPreview,
 }: GenerationPreviewPanelProps) {
+  const sandboxData = useSandboxStore((s) => s.sandboxData);
+  const previewError = useSandboxStore((s) => s.previewError);
+  const previewHealthIssue = useSandboxStore((s) => s.previewHealthIssue);
+  const setPreviewError = useSandboxStore((s) => s.setPreviewError);
+  const setPreviewHealthIssue = useSandboxStore((s) => s.setPreviewHealthIssue);
+  const screenshotError = useSandboxStore((s) => s.screenshotError);
+  const isScreenshotLoaded = useSandboxStore((s) => s.isScreenshotLoaded);
+  const setIsScreenshotLoaded = useSandboxStore((s) => s.setIsScreenshotLoaded);
+  const visualSelectMode = useSandboxStore((s) => s.visualSelectMode);
+  const sandboxFiles = useWorkspaceFilesStore((s) => s.sandboxFiles);
+  const fileStructure = useWorkspaceFilesStore((s) => s.fileStructure);
+  const loading = useWorkspaceUiStore((s) => s.loading);
+  const loadingStage = useWorkspaceUiStore((s) => s.loadingStage);
+  const urlScreenshot = useWorkspaceUiStore((s) => s.urlScreenshot);
+  const isCapturingScreenshot = useWorkspaceUiStore((s) => s.isCapturingScreenshot);
+  const isPreparingDesign = useWorkspaceUiStore((s) => s.isPreparingDesign);
+  const isStartingNewGeneration = useWorkspaceUiStore((s) => s.isStartingNewGeneration);
+  const visualEditingSelectedComponent = useAtomValue(visualEditingSelectedComponentAtom);
   const t = useTranslations('generation');
   const isInitialGeneration = !sandboxData?.url && (urlScreenshot || isCapturingScreenshot || isPreparingDesign || loadingStage);
   const isBuilding = generationProgress.isGenerating || (codeApplicationState.stage && codeApplicationState.stage !== 'complete');

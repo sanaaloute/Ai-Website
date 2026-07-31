@@ -14,21 +14,29 @@ exports.SandboxLifecycleService = void 0;
 const common_1 = require("@nestjs/common");
 const e2b_service_1 = require("../../lib/e2b.service");
 const entitlements_service_1 = require("../billing/entitlements.service");
+const redis_service_1 = require("../../lib/redis.service");
 const env_1 = require("../../config/env");
+const app_role_1 = require("../job-queue/app-role");
 const CHECK_INTERVAL_MS = 30 * 1000;
 const RENEWAL_WINDOW_MS = 10 * 60 * 1000;
 const DEAD_THRESHOLD_MS = 10 * 60 * 1000;
 const RENEWING_STALE_MS = 15 * 60 * 1000;
+const SWEEP_LOCK_KEY = 'sandbox:lifecycle:sweep-lock';
+const SWEEP_LOCK_TTL_MS = 20 * 1000;
 let SandboxLifecycleService = SandboxLifecycleService_1 = class SandboxLifecycleService {
-    constructor(e2b, entitlements) {
+    constructor(e2b, entitlements, redis) {
         this.e2b = e2b;
         this.entitlements = entitlements;
+        this.redis = redis;
         this.logger = new common_1.Logger(SandboxLifecycleService_1.name);
         this.interval = null;
+        this.lockToken = crypto.randomUUID();
     }
     onModuleInit() {
+        if (!(0, app_role_1.runsWorker)())
+            return;
         this.interval = setInterval(() => {
-            void this.checkRenewals();
+            void this.runSweep();
         }, CHECK_INTERVAL_MS);
     }
     onModuleDestroy() {
@@ -36,6 +44,23 @@ let SandboxLifecycleService = SandboxLifecycleService_1 = class SandboxLifecycle
             clearInterval(this.interval);
             this.interval = null;
         }
+    }
+    async runSweep() {
+        try {
+            const client = this.redis.getClient();
+            const acquired = await client.set(SWEEP_LOCK_KEY, this.lockToken, 'PX', SWEEP_LOCK_TTL_MS, 'NX');
+            if (acquired !== 'OK') {
+                const holder = await client.get(SWEEP_LOCK_KEY);
+                if (holder !== this.lockToken)
+                    return;
+                await client.pexpire(SWEEP_LOCK_KEY, SWEEP_LOCK_TTL_MS);
+            }
+        }
+        catch (e) {
+            this.logger.warn(`Sweep lock check failed; skipping tick: ${e instanceof Error ? e.message : String(e)}`);
+            return;
+        }
+        await this.checkRenewals();
     }
     async checkRenewals() {
         if (!this.e2b.configured)
@@ -107,6 +132,7 @@ exports.SandboxLifecycleService = SandboxLifecycleService;
 exports.SandboxLifecycleService = SandboxLifecycleService = SandboxLifecycleService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [e2b_service_1.E2BService,
-        entitlements_service_1.EntitlementsService])
+        entitlements_service_1.EntitlementsService,
+        redis_service_1.RedisService])
 ], SandboxLifecycleService);
 //# sourceMappingURL=sandbox-lifecycle.service.js.map

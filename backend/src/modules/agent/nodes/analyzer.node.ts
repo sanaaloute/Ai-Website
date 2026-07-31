@@ -2,6 +2,14 @@ import { AgentState } from '../state';
 import { GraphDependencies } from '../graph';
 import { promptToString, buildPromptContent } from '@/types';
 import { E2BService } from '@/lib/e2b.service';
+import { parseStructuredOutput, attemptJsonRepair } from '../services/structured-output.service';
+
+// Compact output contract appended to the loaded prompt so the model sees the
+// exact expected shape last, right before responding.
+const OUTPUT_CONTRACT = `
+
+Respond with ONLY a JSON object of this exact shape — no markdown fences, no commentary:
+{"intent":"new_app|edit|debug|question","websiteCategory":"generic","websiteType":"landing_page","scope":"...","relevantFiles":[],"needsClarification":false,"clarificationQuestions":[],"needsIntegration":null,"todos":[]}`;
 
 const VALID_CATEGORIES = new Set([
   'ecommerce', 'education', 'saas', 'portfolio', 'blog', 'restaurant',
@@ -22,28 +30,6 @@ async function workspaceHasSourceFiles(e2b: E2BService, sandboxId: string): Prom
   }
 }
 
-function extractJson(text: string): Record<string, unknown> | null {
-  if (!text) return null;
-  const cleaned = text
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    // fall through
-  }
-  const match = cleaned.match(/\{[\s\S]*\}/);
-  if (match) {
-    try {
-      return JSON.parse(match[0]);
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
 export async function analyzerNode(state: AgentState, deps: GraphDependencies): Promise<Partial<AgentState>> {
   // When the user is continuing after the human-in-the-loop review limit, the
   // workflow is already locked to review_fix. Skip re-analysis to save tokens
@@ -60,7 +46,7 @@ export async function analyzerNode(state: AgentState, deps: GraphDependencies): 
   const history = state.chatHistory ?? [];
   const aiCredentials = state.aiCredentials;
 
-  const systemPrompt = await deps.promptLoader.load('analyze');
+  const systemPrompt = (await deps.promptLoader.load('analyze')) + OUTPUT_CONTRACT;
 
   let memoryContext = '';
   try {
@@ -97,6 +83,7 @@ export async function analyzerNode(state: AgentState, deps: GraphDependencies): 
   let result: Record<string, unknown> = {};
   let parseError: Error | null = null;
   let resultText = '';
+  let repaired = false;
 
   try {
     resultText = await deps.aiGateway.chatCompletionsStream(
@@ -109,11 +96,26 @@ export async function analyzerNode(state: AgentState, deps: GraphDependencies): 
       deps.signal,
       deps.modelResolver.generationParams('analyzer'),
     );
-    const parsed = extractJson(resultText);
-    if (parsed) {
-      result = parsed;
+    const parsed = parseStructuredOutput(resultText);
+    if (parsed.ok) {
+      result = parsed.value;
     } else {
-      throw new Error(`Could not parse analyzer response as JSON: ${resultText.slice(0, 200)}`);
+      // One in-node repair re-ask (review role, non-streaming) before falling
+      // back; wrapNode's retry stays the outer backstop.
+      const repair = await attemptJsonRepair(
+        deps,
+        aiCredentials,
+        'Classify the user request and return the analysis JSON object.',
+        resultText,
+        parsed.error,
+      );
+      if (repair.ok) {
+        result = repair.value;
+        repaired = true;
+        deps.logger.log('Analyzer output auto-repaired after malformed JSON');
+      } else {
+        throw new Error(`Could not parse analyzer response as JSON: ${parsed.error} | ${resultText.slice(0, 200)}`);
+      }
     }
   } catch (e) {
     deps.logger.warn(`Analyzer JSON parse failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -193,7 +195,10 @@ export async function analyzerNode(state: AgentState, deps: GraphDependencies): 
     // Every new_app gets PocketBase wired automatically. Edit/debug/question only
     // get it when the user explicitly asks for database/auth features.
     needsIntegration: intent === 'new_app' ? 'pocketbase' : ((result?.needsIntegration as string | null) ?? null),
-    messages: [{ role: 'assistant', content: `Intent: ${intent} | Category: ${category} | Scope: ${scope}` }],
+    messages: [
+      { role: 'assistant', content: `Intent: ${intent} | Category: ${category} | Scope: ${scope}` },
+      ...(repaired ? [{ role: 'assistant', content: 'Analyzer output auto-repaired after malformed JSON' }] : []),
+    ],
     // NOTE: no `error` field on parse failure — the fallbacks above already
     // produce a safe workflow, and returning `error` would make wrapNode burn
     // 3 full LLM retries before continuing with the same degraded output.

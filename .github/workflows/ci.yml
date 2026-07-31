@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# All three jobs run on every trigger (they run in parallel, so keeping them
+# unconditional is simpler and safer than per-path change detection).
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (NestJS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # Dummy values for the requireEnv() calls in backend/src/config/env.ts
+    # (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, E2B_API_KEY, REDIS_URL). Unit
+    # tests import that module; nothing in `jest`/`nest build` connects to
+    # these services, so placeholders are sufficient. NODE_ENV stays unset
+    # (jest sets it to "test") because "production" would require real
+    # TOKEN_ENCRYPTION_KEY / ADMIN_JWT_SECRET / DATABASE_URL.
+    env:
+      SUPABASE_URL: https://ci-placeholder.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+      E2B_API_KEY: ci-placeholder-e2b-key
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+
+      # No .nvmrc in the repo; backend/package.json engines says node >=20.
+      # Node 22 LTS also satisfies the frontend/admin Next.js 16 toolchain.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Prisma client must be generated before tsc/jest can resolve
+      # @prisma/client. prisma.config.ts falls back to a placeholder
+      # DATABASE_URL, so no database or .env is needed for this step.
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      # Existing lint script is `eslint ... --fix`; in CI the fixes are
+      # discarded, and unfixable problems still fail the step.
+      - name: Lint
+        run: npm run lint
+
+      - name: Test (Jest)
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    # Harmless build-time values for the NEXT_PUBLIC_* vars referenced in
+    # frontend code (lib/api/backendConfig.ts, lib/seo.ts,
+    # lib/ai/aiWebsiteApiKey.ts). All of them have runtime fallbacks; these
+    # just keep the build output deterministic. frontend/next.config.mjs
+    # tolerates a missing repo-root .env (try/catch around loadEnvFile).
+    env:
+      NEXT_PUBLIC_BACKEND_URL: http://localhost:4000
+      NEXT_PUBLIC_SITE_URL: https://ci-placeholder.example.com
+      NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL: https://ci-placeholder.example.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # `next build` also typechecks (no ignoreBuildErrors in next.config.mjs),
+      # so there is no separate typecheck step.
+      - name: Build
+        run: npm run build
+
+  admin:
+    name: Admin (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    # BACKEND_API_URL only feeds the /api/admin/* rewrite in
+    # admin/next.config.ts; when unset the build succeeds with no rewrites.
+    # Set to a placeholder for deterministic output.
+    env:
+      BACKEND_API_URL: http://localhost:4000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

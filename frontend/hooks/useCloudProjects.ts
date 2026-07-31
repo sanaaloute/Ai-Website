@@ -1,29 +1,22 @@
-import { useState, useCallback, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { listProjects, deleteProject as apiDeleteProject } from '@/lib/api/client';
+import { useCloudProjectsStore, type CloudProjectListItem } from '@/stores/cloudProjectsStore';
 
-export interface CloudProjectListItem {
-  projectId: string;
-  projectName: string;
-  updatedAt: number;
-  vercelProjectId?: string | null;
-  vercelDomainUrl?: string | null;
-  vercelDeployedAt?: string | null;
-  pocketbaseUrl?: string | null;
-  pocketbaseAdminUrl?: string | null;
-}
+export type { CloudProjectListItem };
 
+/**
+ * Thin adapter over the cloud projects zustand store. The store holds the
+ * state so workspace components can subscribe directly; the async actions stay
+ * here (they only read the latest store snapshot via getState()).
+ */
 export function useCloudProjects() {
-  const [cloudProjects, setCloudProjects] = useState<CloudProjectListItem[]>([]);
-  const [cloudProjectsLoading, setCloudProjectsLoading] = useState(false);
-  const [cloudProjectsError, setCloudProjectsError] = useState<string | null>(null);
-  const [cloudProjectsFetched, setCloudProjectsFetched] = useState(false);
-  const [projectOpeningBusy, setProjectOpeningBusy] = useState(false);
-  const [projectDeleteBusyId, setProjectDeleteBusyId] = useState<string | null>(null);
-  const [projectRenameBusyId, setProjectRenameBusyId] = useState<string | null>(null);
+  const state = useCloudProjectsStore();
   const requestSeqRef = useRef(0);
 
   const loadCloudProjects = useCallback(async () => {
-    if (cloudProjectsLoading) return;
+    if (useCloudProjectsStore.getState().cloudProjectsLoading) return;
+    const { setCloudProjectsLoading, setCloudProjectsError, setCloudProjects, setCloudProjectsFetched } =
+      useCloudProjectsStore.getState();
     setCloudProjectsLoading(true);
     setCloudProjectsError(null);
     const seq = ++requestSeqRef.current;
@@ -48,11 +41,13 @@ export function useCloudProjects() {
         setCloudProjectsLoading(false);
       }
     }
-  }, [cloudProjectsLoading]);
+  }, []);
 
   const deleteCloudProject = useCallback(
     async (project: CloudProjectListItem) => {
       const projectId = project.projectId;
+      const { projectOpeningBusy, projectDeleteBusyId, projectRenameBusyId, setProjectDeleteBusyId, setCloudProjects, setCloudProjectsError } =
+        useCloudProjectsStore.getState();
       if (!projectId || projectOpeningBusy || projectDeleteBusyId || projectRenameBusyId) return;
 
       if (!window.confirm(`Delete project "${project.projectName || 'Untitled'}"? This cannot be undone.`)) {
@@ -73,26 +68,26 @@ export function useCloudProjects() {
         setProjectDeleteBusyId(null);
       }
     },
-    [projectOpeningBusy, projectDeleteBusyId, projectRenameBusyId]
+    []
   );
 
   return {
     // State
-    cloudProjects,
-    cloudProjectsLoading,
-    cloudProjectsError,
-    cloudProjectsFetched,
-    projectOpeningBusy,
-    projectDeleteBusyId,
-    projectRenameBusyId,
+    cloudProjects: state.cloudProjects,
+    cloudProjectsLoading: state.cloudProjectsLoading,
+    cloudProjectsError: state.cloudProjectsError,
+    cloudProjectsFetched: state.cloudProjectsFetched,
+    projectOpeningBusy: state.projectOpeningBusy,
+    projectDeleteBusyId: state.projectDeleteBusyId,
+    projectRenameBusyId: state.projectRenameBusyId,
     // Setters
-    setCloudProjects,
-    setCloudProjectsLoading,
-    setCloudProjectsError,
-    setCloudProjectsFetched,
-    setProjectOpeningBusy,
-    setProjectDeleteBusyId,
-    setProjectRenameBusyId,
+    setCloudProjects: state.setCloudProjects,
+    setCloudProjectsLoading: state.setCloudProjectsLoading,
+    setCloudProjectsError: state.setCloudProjectsError,
+    setCloudProjectsFetched: state.setCloudProjectsFetched,
+    setProjectOpeningBusy: state.setProjectOpeningBusy,
+    setProjectDeleteBusyId: state.setProjectDeleteBusyId,
+    setProjectRenameBusyId: state.setProjectRenameBusyId,
     // Actions
     loadCloudProjects,
     deleteCloudProject,

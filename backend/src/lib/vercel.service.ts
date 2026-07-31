@@ -18,6 +18,13 @@ export interface VercelDeployResult {
   error?: string;
 }
 
+/** A DNS record the user must create at their provider for a custom domain. */
+export interface VercelDnsRecord {
+  type: 'A' | 'CNAME';
+  name: string;
+  value: string;
+}
+
 @Injectable()
 export class VercelService {
   private readonly logger = new Logger(VercelService.name);
@@ -62,6 +69,8 @@ export class VercelService {
     projectName: string;
     customDomain?: string;
     projectId?: string;
+    /** Runtime env vars upserted onto the Vercel project before deploying. */
+    env?: Record<string, string>;
   }): Promise<VercelDeployResult> {
     const requestId = `req-${Date.now()}`;
     const projectName = this.sanitizeProjectName(params.projectName);
@@ -88,6 +97,12 @@ export class VercelService {
       // 1. Find or create the Vercel project, linked to the GitHub repo.
       const project = await this.findOrCreateProject(projectName, repo);
       const projectId = project.id ?? projectName;
+
+      // 1b. Upsert runtime env vars (e.g. the managed per-project DATABASE_URL)
+      // onto the project so the deployment below picks them up.
+      if (params.env && Object.keys(params.env).length > 0) {
+        await this.upsertProjectEnv(projectId, params.env);
+      }
 
       // 2. Create a production deployment from the repo's main branch.
       const deployRes = await fetch(this.url('/v13/deployments'), {
@@ -168,6 +183,111 @@ export class VercelService {
     }
   }
 
+  /**
+   * Attach a custom domain to a Vercel project.
+   * POST /v10/projects/:id/domains { name: domain }
+   */
+  async addDomain(projectId: string, domain: string): Promise<{ success: boolean; error?: string }> {
+    if (!this.configured) {
+      return { success: true };
+    }
+    try {
+      const res = await fetch(this.url(`/v10/projects/${encodeURIComponent(projectId)}/domains`), {
+        method: 'POST',
+        headers: this.headers(),
+        signal: timeoutSignal(20_000),
+        body: JSON.stringify({ name: domain }),
+      });
+      if (!res.ok) {
+        // 409 = domain already attached to the project; treat as idempotent success.
+        if (res.status === 409) return { success: true };
+        const body = await res.text();
+        this.logger.warn(`addDomain failed: ${res.status} ${body}`);
+        return { success: false, error: `Vercel add domain failed: ${res.status} ${body}` };
+      }
+      return { success: true };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`addDomain error: ${message}`);
+      return { success: false, error: message };
+    }
+  }
+
+  /**
+   * Ask Vercel to verify a custom domain previously added to a project.
+   * POST /v9/projects/:id/domains/:domain/verify
+   */
+  async verifyDomain(
+    projectId: string,
+    domain: string,
+  ): Promise<{ success: boolean; verified: boolean; error?: string }> {
+    if (!this.configured) {
+      return { success: true, verified: true };
+    }
+    try {
+      const res = await fetch(
+        this.url(`/v9/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(domain)}/verify`),
+        {
+          method: 'POST',
+          headers: this.headers(),
+          signal: timeoutSignal(20_000),
+        },
+      );
+      if (!res.ok) {
+        const body = await res.text();
+        this.logger.warn(`verifyDomain failed: ${res.status} ${body}`);
+        return { success: false, verified: false, error: `Vercel verify domain failed: ${res.status} ${body}` };
+      }
+      const data = (await res.json()) as { verified?: boolean };
+      return { success: true, verified: data.verified === true };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`verifyDomain error: ${message}`);
+      return { success: false, verified: false, error: message };
+    }
+  }
+
+  /**
+   * Fetch a domain's DNS configuration state and compute the records the user
+   * must create at their DNS provider.
+   * GET /v6/domains/:domain/config
+   */
+  async getDomainConfig(domain: string): Promise<{
+    success: boolean;
+    misconfigured?: boolean;
+    records: VercelDnsRecord[];
+    error?: string;
+  }> {
+    const labels = domain.split('.');
+    // Subdomains (app.example.com) use a CNAME; apex domains (example.com) use
+    // Vercel's anycast A record.
+    const records: VercelDnsRecord[] =
+      labels.length > 2
+        ? [{ type: 'CNAME', name: labels[0], value: 'cname.vercel-dns.com' }]
+        : [{ type: 'A', name: '@', value: '76.76.21.21' }];
+
+    if (!this.configured) {
+      return { success: true, records };
+    }
+    try {
+      const res = await fetch(this.url(`/v6/domains/${encodeURIComponent(domain)}/config`), {
+        headers: this.headers(),
+        signal: timeoutSignal(15_000),
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        this.logger.warn(`getDomainConfig failed: ${res.status} ${body}`);
+        return { success: false, records, error: `Vercel get domain config failed: ${res.status} ${body}` };
+      }
+      const data = (await res.json()) as { misconfigured?: boolean };
+      return { success: true, misconfigured: data.misconfigured, records };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`getDomainConfig error: ${message}`);
+      return { success: false, records, error: message };
+    }
+  }
+
   private async findOrCreateProject(
     name: string,
     repo: string,
@@ -198,6 +318,37 @@ export class VercelService {
       throw new Error(`Vercel get project failed: ${getRes.status} ${body}`);
     }
     return (await getRes.json()) as { id?: string; name?: string };
+  }
+
+  /**
+   * Upsert env vars onto a Vercel project (encrypted, production + preview).
+   * Throws on failure — a deploy without its env (e.g. DATABASE_URL) would
+   * ship a broken site, so failing loudly beats a silent skip.
+   */
+  private async upsertProjectEnv(
+    projectIdOrName: string,
+    envVars: Record<string, string>,
+  ): Promise<void> {
+    const res = await fetch(
+      this.url(`/v10/projects/${encodeURIComponent(projectIdOrName)}/env?upsert=true`),
+      {
+        method: 'POST',
+        headers: this.headers(),
+        signal: timeoutSignal(30_000),
+        body: JSON.stringify(
+          Object.entries(envVars).map(([key, value]) => ({
+            key,
+            value,
+            type: 'encrypted',
+            target: ['production', 'preview'],
+          })),
+        ),
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Vercel env upsert failed: ${res.status} ${body}`);
+    }
   }
 
   private mapDeploymentStatus(readyState: string): string {

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import {
+  Command,
   END,
   START,
   StateGraph,
@@ -8,7 +9,7 @@ import {
 } from '@langchain/langgraph';
 import { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import { E2BService } from '@/lib/e2b.service';
-import { AiGatewayService } from '@/lib/ai-gateway.service';
+import { AiGatewayService, llmUsageScope } from '@/lib/ai-gateway.service';
 import { AgentState, AgentStateAnnotation, AgentEvent, MAX_REVIEW_RETRIES, MAX_VERIFICATION_RETRIES } from './state';
 import { PromptLoaderService } from './services/prompt-loader.service';
 import { ModelResolverService } from './services/model-resolver.service';
@@ -16,6 +17,8 @@ import { TemplateService } from './services/template.service';
 import { AgentPersistenceService } from './services/agent-persistence.service';
 import { DatabaseSeederService } from './services/database-seeder.service';
 import { AgentMcpToolService } from './services/agent-mcp-tool.service';
+import { agentTokenBudget, getAccumulatedUsage } from './services/token-budget';
+import { trimStateForPrompt } from './services/context-trimmer';
 import { coordinatorNode } from './nodes/coordinator.node';
 import { analyzerNode } from './nodes/analyzer.node';
 import { templateSelectorNode } from './nodes/template-selector.node';
@@ -106,6 +109,55 @@ function wrapNode(name: string, fn: NodeFunction) {
         }),
     };
 
+    // Per-job token budget: the processor wraps each run in an
+    // AsyncLocalStorage scope (llmUsageScope) and the ai-gateway accumulates
+    // usage into `llm:usage:{threadId}`. Once the total crosses
+    // AGENT_TOKEN_BUDGET, skip every remaining work node and jump straight to
+    // finalize — the run still ends with a valid preview/summary instead of
+    // breaking the graph. Finalize itself is never skipped.
+    if (name !== 'finalize') {
+      const scope = llmUsageScope.getStore();
+      const scopeKey = scope?.threadId ?? scope?.jobId;
+      if (scopeKey) {
+        // Flush in-flight usage writes so the read reflects the latest calls.
+        await Promise.allSettled(scope?.pending ?? []);
+        const usage = await getAccumulatedUsage(scopeKey);
+        const budget = agentTokenBudget();
+        if (usage && usage.total >= budget) {
+          deps.logger.warn(
+            `Token budget exhausted before node "${name}": total=${usage.total} ` +
+              `(prompt=${usage.prompt}, completion=${usage.completion}) >= ` +
+              `AGENT_TOKEN_BUDGET=${budget} — routing to finalize`,
+          );
+          await nodeDeps.emit({
+            type: 'status',
+            data: {
+              status: 'finalizing',
+              message: 'Token budget reached — wrapping up with what is done so far...',
+              // Picked up by the job processor to record the 'budget_exhausted'
+              // outcome on the project_generations row.
+              budgetExhausted: true,
+            },
+          });
+          // A Command (not an `error` patch): an error field would trip the
+          // retry wrapper below, and conditional edges alone can't reroute the
+          // static-edge segments — `goto` short-circuits cleanly from any node.
+          return new Command({
+            update: {
+              budgetExhausted: true,
+              messages: [
+                {
+                  role: 'assistant',
+                  content: 'Generation stopped early to control cost (token budget reached).',
+                },
+              ],
+            },
+            goto: 'finalize',
+          }) as unknown as Partial<AgentState>;
+        }
+      }
+    }
+
     // Retry policy: if an agent node throws or reports a failed status
     // (returns an `error` field), retry up to maxAttempts times with a
     // backoff before continuing to the next step. Cancellation is never
@@ -116,7 +168,9 @@ function wrapNode(name: string, fn: NodeFunction) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       throwIfCancelled(signal);
       try {
-        const result = await fn(state, nodeDeps);
+        // Nodes receive a trimmed COPY of state for prompt construction (see
+        // context-trimmer.ts); canonical state channels are never mutated.
+        const result = await fn(trimStateForPrompt(state), nodeDeps);
         if (result && typeof result.error === 'string' && result.error) {
           // An aborted run (user cancel or job timeout) must stop NOW, not
           // retry: the executor reports the abort as a returned `error` field

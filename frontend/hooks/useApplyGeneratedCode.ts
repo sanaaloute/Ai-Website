@@ -6,7 +6,7 @@ import { getErrorMessage } from '@/lib/generation/pageUtils';
 import { applyAICodeStream } from '@/lib/api/client';
 import { useApplyPipeline } from './useApplyPipeline';
 import { useCodeStreamer } from './useCodeStreamer';
-import { getPendingPackages } from './useChatStreamParser';
+import { getPendingPackages } from '@/lib/generation/pendingPackages';
 import { assertCurrentSandboxId } from '@/lib/sandbox/sandboxClientSession';
 
 export interface ApplyGeneratedCodeDeps {

@@ -12,6 +12,12 @@ import {
   ToolExecutionResult,
 } from '../tools';
 import { promptToString } from '@/types';
+import { trimToolLoopMessages } from '../services/context-trimmer';
+
+// Terse data-layer note for the executor context when the project has a
+// provisioned managed Postgres database (deliberately ≤60 tokens).
+const MANAGED_DB_NOTE =
+  'Managed Postgres is provisioned for this project: DATABASE_URL is set in .env. Use it (Prisma or a postgres client) for persistence instead of PocketBase/local storage; define the schema via SQL migrations or a Prisma schema in db/.';
 
 function buildExecutorContext(state: AgentState): string {
   const workflow = state.workflow || 'edit';
@@ -26,6 +32,7 @@ function buildExecutorContext(state: AgentState): string {
     websiteCategory: state.websiteCategory,
     websiteType: state.websiteType,
     needsIntegration: state.needsIntegration,
+    ...(state.managedDatabase && { managedDatabase: MANAGED_DB_NOTE }),
     designSpec: state.designSpec,
     componentsToInstall: state.componentsToInstall,
     dbSchemaTemplate: state.dbSchemaTemplate ?? {},
@@ -238,6 +245,10 @@ export async function executorNode(state: AgentState, deps: GraphDependencies): 
     while (iteration < maxIterations) {
       iteration++;
       deps.logger.debug(`Executor iteration ${iteration}`);
+
+      // Each iteration re-sends all previous tool outputs ("command logs") —
+      // shrink stale ones before they are billed again (see context-trimmer.ts).
+      trimToolLoopMessages(messages);
 
       const { content, toolCalls, toolResults } = await deps.aiGateway.chatCompletionsWithToolsStream(
         messages,

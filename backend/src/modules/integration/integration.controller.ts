@@ -12,11 +12,13 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import * as dns from 'node:dns';
 import { AuthGuard } from '@/common/guards/auth.guard';
 import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User } from '@/types';
 import { GithubService } from '@/lib/github.service';
 import { DeployService } from '@/lib/deploy/deploy.service';
+import { VercelService } from '@/lib/vercel.service';
 import { IntegrationTokenService } from '@/lib/integration-token.service';
 
 import { E2BService } from '@/lib/e2b.service';
@@ -33,6 +35,9 @@ const GITHUB_REFRESH_COOKIE = 'github_refresh';
 
 const GITHUB_PROVIDER = 'github';
 
+/** Strict FQDN check for custom domains (e.g. app.example.com). */
+const CUSTOM_DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+
 @Controller('api')
 export class IntegrationController {
   private readonly logger = new Logger(IntegrationController.name);
@@ -40,6 +45,7 @@ export class IntegrationController {
   constructor(
     private readonly github: GithubService,
     private readonly deploy: DeployService,
+    private readonly vercel: VercelService,
     private readonly tokens: IntegrationTokenService,
 
     private readonly e2b: E2BService,
@@ -318,6 +324,106 @@ export class IntegrationController {
     return this.deploy.status(deploymentUuid, appUuid);
   }
 
+  @Post('vercel/custom-domain')
+  @UseGuards(AuthGuard)
+  async addCustomDomain(@CurrentUser() user: User, @Body() body: { projectId?: string; domain?: string }) {
+    const domain = this.parseCustomDomain(body.domain);
+    await this.entitlements.assertFeature(user.id, 'custom_domain');
+    return this.addVercelCustomDomain(user.id, body.projectId, domain);
+  }
+
+  @Post('vercel/custom-domain/verify')
+  @UseGuards(AuthGuard)
+  async verifyCustomDomain(@CurrentUser() user: User, @Body() body: { projectId?: string; domain?: string }) {
+    const domain = this.parseCustomDomain(body.domain);
+    await this.entitlements.assertFeature(user.id, 'custom_domain');
+    return this.verifyVercelCustomDomain(user.id, body.projectId, domain);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Provider-agnostic custom domain (branches on DEPLOY_PROVIDER)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * POST /api/deploy/custom-domain { projectId, domain }
+   * 'vercel' provider → same as /api/vercel/custom-domain.
+   * Self-hosted ('docker') → persist the domain on the projects row (the docker
+   * runner adds a Traefik router for it on the next deploy) and return the DNS
+   * A-record instructions pointing at this server's public IP.
+   */
+  @Post('deploy/custom-domain')
+  @UseGuards(AuthGuard)
+  async deployAddCustomDomain(@CurrentUser() user: User, @Body() body: { projectId?: string; domain?: string }) {
+    const domain = this.parseCustomDomain(body.domain);
+    await this.entitlements.assertFeature(user.id, 'custom_domain');
+
+    if (this.deploy.activeProvider === 'vercel') {
+      return this.addVercelCustomDomain(user.id, body.projectId, domain);
+    }
+
+    if (!body.projectId) {
+      throw new HttpException({ success: false, error: 'projectId required' }, HttpStatus.BAD_REQUEST);
+    }
+    const { data } = await this.supabase.admin
+      .from('projects')
+      .update({ custom_domain: domain })
+      .eq('id', body.projectId)
+      .eq('user_id', user.id)
+      .select('id');
+    if (!data || data.length === 0) {
+      throw new HttpException({ success: false, error: 'Project not found' }, HttpStatus.NOT_FOUND);
+    }
+
+    const ip = await this.resolveSitePublicIp();
+    if (!ip) {
+      throw new HttpException(
+        { success: false, error: 'Server public IP is not configured (set SITE_PUBLIC_IP)' },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    const labels = domain.split('.');
+    // Naive apex check (example.com → '@', app.example.com → 'app'); multi-part
+    // TLDs like example.co.uk yield 'example' — acceptable for instructions.
+    const name = labels.length > 2 ? labels.slice(0, -2).join('.') : '@';
+    return {
+      success: true,
+      domain,
+      records: [{ type: 'A' as const, name, value: ip }],
+      misconfigured: true,
+    };
+  }
+
+  /**
+   * POST /api/deploy/custom-domain/verify { projectId, domain }
+   * 'vercel' provider → same as /api/vercel/custom-domain/verify.
+   * Self-hosted ('docker') → resolve the domain's A/AAAA records and compare
+   * against this server's public IP. Limits: DNS propagation delay means a
+   * freshly created record can fail for minutes; from inside a NAT the public
+   * IP may not hairpin back, but verification is DNS-based so that does not
+   * affect the result — only the comparison with SITE_PUBLIC_IP matters.
+   */
+  @Post('deploy/custom-domain/verify')
+  @UseGuards(AuthGuard)
+  async deployVerifyCustomDomain(@CurrentUser() user: User, @Body() body: { projectId?: string; domain?: string }) {
+    const domain = this.parseCustomDomain(body.domain);
+    await this.entitlements.assertFeature(user.id, 'custom_domain');
+
+    if (this.deploy.activeProvider === 'vercel') {
+      return this.verifyVercelCustomDomain(user.id, body.projectId, domain);
+    }
+
+    const expectedIp = await this.resolveSitePublicIp();
+    if (!expectedIp) {
+      return { success: true, domain, verified: false };
+    }
+    const [v4, v6] = await Promise.all([
+      dns.promises.resolve4(domain).catch(() => [] as string[]),
+      dns.promises.resolve6(domain).catch(() => [] as string[]),
+    ]);
+    const verified = [...v4, ...v6].includes(expectedIp);
+    return { success: true, domain, verified };
+  }
+
   // ---------------------------------------------------------------------------
   // User-supplied Supabase (sandbox) — unrelated to GitHub/Vercel
   // ---------------------------------------------------------------------------
@@ -359,6 +465,88 @@ export class IntegrationController {
   private parseCookie(cookieHeader: string, name: string): string | undefined {
     const match = cookieHeader.match(new RegExp(`(?:^|;)\\s*${name}=([^;]+)`));
     return match ? decodeURIComponent(match[1]) : undefined;
+  }
+
+  private parseCustomDomain(domain?: string): string {
+    const normalized = (domain ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!normalized || !CUSTOM_DOMAIN_REGEX.test(normalized)) {
+      throw new HttpException(
+        { success: false, error: 'A valid domain is required (e.g. app.example.com)' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return normalized;
+  }
+
+  /**
+   * Resolve the Vercel project id for one of the user's AI-Website projects.
+   * Same identification pattern as /api/vercel/deploy: body.projectId is the
+   * AI-Website project UUID; the linked Vercel project id was persisted to
+   * `vercel_project_id` by the deploy flow.
+   */
+  private async resolveVercelProjectId(userId: string, projectId?: string): Promise<string> {
+    if (!projectId) {
+      throw new HttpException({ success: false, error: 'projectId required' }, HttpStatus.BAD_REQUEST);
+    }
+    const { data } = await this.supabase.admin
+      .from('projects')
+      .select('vercel_project_id')
+      .eq('id', projectId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    const vercelProjectId = (data as { vercel_project_id?: string | null } | null)?.vercel_project_id;
+    if (!vercelProjectId) {
+      throw new HttpException(
+        { success: false, error: 'Project is not deployed to Vercel yet' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return vercelProjectId;
+  }
+
+  /**
+   * Attach a custom domain to the project's Vercel deployment and return the
+   * DNS records Vercel expects. Shared by /api/vercel/custom-domain and the
+   * vercel branch of /api/deploy/custom-domain — response shape is fixed.
+   */
+  private async addVercelCustomDomain(userId: string, projectId: string | undefined, domain: string) {
+    const vercelProjectId = await this.resolveVercelProjectId(userId, projectId);
+    const added = await this.vercel.addDomain(vercelProjectId, domain);
+    if (!added.success) {
+      throw new HttpException({ success: false, error: added.error || 'Could not add domain' }, HttpStatus.BAD_GATEWAY);
+    }
+
+    const config = await this.vercel.getDomainConfig(domain);
+    return {
+      success: true,
+      domain,
+      records: config.records,
+      misconfigured: config.misconfigured ?? true,
+    };
+  }
+
+  /** Shared by /api/vercel/custom-domain/verify and the vercel branch of /api/deploy/custom-domain/verify. */
+  private async verifyVercelCustomDomain(userId: string, projectId: string | undefined, domain: string) {
+    const vercelProjectId = await this.resolveVercelProjectId(userId, projectId);
+    const result = await this.vercel.verifyDomain(vercelProjectId, domain);
+    if (!result.success) {
+      throw new HttpException({ success: false, error: result.error || 'Could not verify domain' }, HttpStatus.BAD_GATEWAY);
+    }
+    return { success: true, domain, verified: result.verified };
+  }
+
+  /**
+   * Public IP self-hosted users must point their A record at. Resolution order:
+   * SITE_PUBLIC_IP env first; otherwise a best-effort DNS lookup of
+   * DEPLOY_BASE_DOMAIN. Returns null when neither yields an address.
+   */
+  private async resolveSitePublicIp(): Promise<string | null> {
+    const fromEnv = process.env.SITE_PUBLIC_IP?.trim();
+    if (fromEnv) return fromEnv;
+    const baseDomain = env().deployBaseDomain;
+    if (!baseDomain || baseDomain === 'localhost') return null;
+    const addresses = await dns.promises.resolve4(baseDomain).catch(() => [] as string[]);
+    return addresses[0] ?? null;
   }
 
   private async resolveGithubTokens(

@@ -70,6 +70,9 @@ let VercelService = VercelService_1 = class VercelService {
                 throw new Error(`Could not parse GitHub repo from ${params.repoUrl}`);
             const project = await this.findOrCreateProject(projectName, repo);
             const projectId = project.id ?? projectName;
+            if (params.env && Object.keys(params.env).length > 0) {
+                await this.upsertProjectEnv(projectId, params.env);
+            }
             const deployRes = await fetch(this.url('/v13/deployments'), {
                 method: 'POST',
                 headers: this.headers(),
@@ -141,6 +144,83 @@ let VercelService = VercelService_1 = class VercelService {
             return { success: false, app: { uuid: appUuid }, latestDeployment: { uuid: deploymentUuid } };
         }
     }
+    async addDomain(projectId, domain) {
+        if (!this.configured) {
+            return { success: true };
+        }
+        try {
+            const res = await fetch(this.url(`/v10/projects/${encodeURIComponent(projectId)}/domains`), {
+                method: 'POST',
+                headers: this.headers(),
+                signal: timeoutSignal(20_000),
+                body: JSON.stringify({ name: domain }),
+            });
+            if (!res.ok) {
+                if (res.status === 409)
+                    return { success: true };
+                const body = await res.text();
+                this.logger.warn(`addDomain failed: ${res.status} ${body}`);
+                return { success: false, error: `Vercel add domain failed: ${res.status} ${body}` };
+            }
+            return { success: true };
+        }
+        catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.error(`addDomain error: ${message}`);
+            return { success: false, error: message };
+        }
+    }
+    async verifyDomain(projectId, domain) {
+        if (!this.configured) {
+            return { success: true, verified: true };
+        }
+        try {
+            const res = await fetch(this.url(`/v9/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(domain)}/verify`), {
+                method: 'POST',
+                headers: this.headers(),
+                signal: timeoutSignal(20_000),
+            });
+            if (!res.ok) {
+                const body = await res.text();
+                this.logger.warn(`verifyDomain failed: ${res.status} ${body}`);
+                return { success: false, verified: false, error: `Vercel verify domain failed: ${res.status} ${body}` };
+            }
+            const data = (await res.json());
+            return { success: true, verified: data.verified === true };
+        }
+        catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.error(`verifyDomain error: ${message}`);
+            return { success: false, verified: false, error: message };
+        }
+    }
+    async getDomainConfig(domain) {
+        const labels = domain.split('.');
+        const records = labels.length > 2
+            ? [{ type: 'CNAME', name: labels[0], value: 'cname.vercel-dns.com' }]
+            : [{ type: 'A', name: '@', value: '76.76.21.21' }];
+        if (!this.configured) {
+            return { success: true, records };
+        }
+        try {
+            const res = await fetch(this.url(`/v6/domains/${encodeURIComponent(domain)}/config`), {
+                headers: this.headers(),
+                signal: timeoutSignal(15_000),
+            });
+            if (!res.ok) {
+                const body = await res.text();
+                this.logger.warn(`getDomainConfig failed: ${res.status} ${body}`);
+                return { success: false, records, error: `Vercel get domain config failed: ${res.status} ${body}` };
+            }
+            const data = (await res.json());
+            return { success: true, misconfigured: data.misconfigured, records };
+        }
+        catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.error(`getDomainConfig error: ${message}`);
+            return { success: false, records, error: message };
+        }
+    }
     async findOrCreateProject(name, repo) {
         const createRes = await fetch(this.url('/v9/projects'), {
             method: 'POST',
@@ -167,6 +247,23 @@ let VercelService = VercelService_1 = class VercelService {
             throw new Error(`Vercel get project failed: ${getRes.status} ${body}`);
         }
         return (await getRes.json());
+    }
+    async upsertProjectEnv(projectIdOrName, envVars) {
+        const res = await fetch(this.url(`/v10/projects/${encodeURIComponent(projectIdOrName)}/env?upsert=true`), {
+            method: 'POST',
+            headers: this.headers(),
+            signal: timeoutSignal(30_000),
+            body: JSON.stringify(Object.entries(envVars).map(([key, value]) => ({
+                key,
+                value,
+                type: 'encrypted',
+                target: ['production', 'preview'],
+            }))),
+        });
+        if (!res.ok) {
+            const body = await res.text();
+            throw new Error(`Vercel env upsert failed: ${res.status} ${body}`);
+        }
     }
     mapDeploymentStatus(readyState) {
         switch (readyState.toUpperCase()) {

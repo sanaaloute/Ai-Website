@@ -7,6 +7,7 @@ import type { ToolExecutionResult } from '@/modules/agent/tools/tool-executor';
 import { AiCredential, AiKeyInput, ProviderId, getProvider } from '@/lib/llm-providers';
 import { CancelledError, isCancellation, throwIfCancelled } from '@/lib/cancellation';
 import { RedisService } from '@/lib/redis.service';
+import { ProviderBreakerService } from '@/lib/provider-breaker.service';
 
 /**
  * Per-job token-usage accumulation scope. The agent processor wraps each job's
@@ -121,7 +122,10 @@ export class AiGatewayService {
   private static readonly NON_STREAMING_LLM_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes
   private static readonly VALIDATION_LLM_TIMEOUT_MS = 30 * 1000; // 30 seconds
 
-  constructor(private readonly redis: RedisService) {}
+  constructor(
+    private readonly redis: RedisService,
+    private readonly breaker: ProviderBreakerService,
+  ) {}
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -140,6 +144,11 @@ export class AiGatewayService {
     this.logger.log(
       `[llm-usage] ${label ?? 'llm'} ${candidate.provider}/${model} ` +
         `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'} total=${usage.total_tokens ?? '?'}`,
+    );
+    // Structured one-liner for cost analysis (no payload content).
+    this.logger.debug(
+      `[llm-call] provider=${candidate.provider} model=${model} ` +
+        `prompt=${usage.prompt_tokens ?? '?'} completion=${usage.completion_tokens ?? '?'}`,
     );
     const scope = llmUsageScope.getStore();
     const scopeKey = scope?.threadId ?? scope?.jobId;
@@ -261,12 +270,28 @@ export class AiGatewayService {
     });
   }
 
+  /**
+   * Drops candidates whose provider circuit is currently open (see
+   * ProviderBreakerService), preserving the original failover order for the
+   * rest. If every provider is open the original list is returned — trying a
+   * degraded provider beats failing the generation without any attempt.
+   */
+  private async skipOpenProviders(candidates: AiCandidate[]): Promise<AiCandidate[]> {
+    const open = await Promise.all(candidates.map((c) => this.breaker.isOpen(c.provider)));
+    if (open.every(Boolean)) return candidates;
+    const skipped = candidates.filter((_, idx) => open[idx]).map((c) => c.provider);
+    if (skipped.length > 0) {
+      this.logger.warn(`circuit breaker open — skipping providers: ${skipped.join(', ')}`);
+    }
+    return candidates.filter((_, idx) => !open[idx]);
+  }
+
   async *chat(
     prompt: PromptContent,
     model: string | string[],
     apiKey?: AiKeyInput,
   ): AsyncGenerator<Record<string, unknown>> {
-    const candidates = this.normalizeCandidates(model, apiKey);
+    const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
 
@@ -279,6 +304,7 @@ export class AiGatewayService {
         ...candidate.extraHeaders,
       };
 
+      let countedFailure = false;
       for (const [i, m] of candidate.models.entries()) {
       const watchdog = this.createStreamWatchdog();
       try {
@@ -297,6 +323,9 @@ export class AiGatewayService {
         if (!res.ok || !res.body) {
           const text = await res.text();
           errors.push(`${candidate.provider}/${m}: ${text.slice(0, 200)}`);
+          // 5xx, 429 and broken responses count toward the provider's circuit
+          // breaker; other 4xx mean a bad key/request, not a provider outage.
+          if (res.ok || res.status >= 500 || res.status === 429) countedFailure = true;
           if (res.status === 503 || res.status === 429) {
             await this.sleep(500 * (i + 1));
           }
@@ -321,7 +350,10 @@ export class AiGatewayService {
             if (!trimmed || trimmed.startsWith(':')) continue;
             if (!trimmed.startsWith('data:')) continue;
             const data = trimmed.slice(5).trim();
-            if (data === '[DONE]') return;
+            if (data === '[DONE]') {
+              await this.breaker.recordSuccess(candidate.provider);
+              return;
+            }
 
             try {
               const parsed = JSON.parse(data);
@@ -337,6 +369,7 @@ export class AiGatewayService {
         }
 
         // Stream completed successfully; do not try fallback models.
+        await this.breaker.recordSuccess(candidate.provider);
         return;
       } catch (err) {
         if (watchdog.timedOut) {
@@ -346,10 +379,12 @@ export class AiGatewayService {
         } else {
           errors.push(`${candidate.provider}/${m}: ${err instanceof Error ? err.message : String(err)}`);
         }
+        countedFailure = true;
       } finally {
         watchdog.stop();
       }
       }
+      if (countedFailure) await this.breaker.recordFailure(candidate.provider);
     }
 
     throw new Error(`All chat models failed: ${errors.join('; ')}`);
@@ -360,7 +395,7 @@ export class AiGatewayService {
     model: string | string[],
     apiKey?: AiKeyInput,
   ): Promise<string> {
-    const candidates = this.normalizeCandidates(model, apiKey);
+    const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
 
@@ -372,6 +407,7 @@ export class AiGatewayService {
         ...candidate.extraHeaders,
       };
 
+      let countedFailure = false;
       for (const [i, m] of candidate.models.entries()) {
       try {
         const res = await fetch(url, {
@@ -390,6 +426,8 @@ export class AiGatewayService {
           const text = await res.text();
           errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
           this.logger.warn(`chatCompletions model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+          // 5xx and 429 count toward the circuit breaker; other 4xx do not.
+          if (res.status >= 500 || res.status === 429) countedFailure = true;
           if (res.status === 503 || res.status === 429) {
             await this.sleep(500 * (i + 1));
           }
@@ -397,13 +435,16 @@ export class AiGatewayService {
         }
 
         const text = await res.text();
+        await this.breaker.recordSuccess(candidate.provider);
         return this.extractContent(text) || text;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`${candidate.provider}/${m}: ${msg}`);
         this.logger.warn(`chatCompletions model ${candidate.provider}/${m} error: ${msg}`);
+        countedFailure = true;
       }
       }
+      if (countedFailure) await this.breaker.recordFailure(candidate.provider);
     }
 
     this.logger.error(`All chatCompletions models failed: ${errors.join('; ')}`);
@@ -418,7 +459,7 @@ export class AiGatewayService {
     signal?: AbortSignal,
     opts?: GenerationOptions,
   ): Promise<string> {
-    const candidates = this.normalizeCandidates(model, apiKey);
+    const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
 
@@ -431,6 +472,7 @@ export class AiGatewayService {
         ...candidate.extraHeaders,
       };
 
+      let countedFailure = false;
       for (const [i, m] of candidate.models.entries()) {
       const watchdog = this.createStreamWatchdog(signal);
       try {
@@ -453,6 +495,8 @@ export class AiGatewayService {
           const text = await res.text();
           errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
           this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+          // 5xx, 429 and broken responses count toward the circuit breaker.
+          if (res.ok || res.status >= 500 || res.status === 429) countedFailure = true;
           if (res.status === 503 || res.status === 429) {
             await this.sleep(500 * (i + 1));
           }
@@ -502,6 +546,7 @@ export class AiGatewayService {
           }
         }
 
+        await this.breaker.recordSuccess(candidate.provider);
         this.logUsage(opts?.label, candidate, m, usage);
         return fullText;
       } catch (err) {
@@ -509,17 +554,20 @@ export class AiGatewayService {
           const msg = `stream ${watchdog.timedOut} timeout`;
           errors.push(`${candidate.provider}/${m}: ${msg}`);
           this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} ${msg} — failing over`);
+          countedFailure = true;
         } else if (isCancellation(err) || signal?.aborted) {
           throw isCancellation(err) ? err : new CancelledError();
         } else {
           const msg = err instanceof Error ? err.message : String(err);
           errors.push(`${candidate.provider}/${m}: ${msg}`);
           this.logger.warn(`chatCompletionsStream model ${candidate.provider}/${m} error: ${msg}`);
+          countedFailure = true;
         }
       } finally {
         watchdog.stop();
       }
       }
+      if (countedFailure) await this.breaker.recordFailure(candidate.provider);
     }
 
     this.logger.error(`All chatCompletionsStream models failed: ${errors.join('; ')}`);
@@ -537,7 +585,7 @@ export class AiGatewayService {
     signal?: AbortSignal,
     opts?: GenerationOptions,
   ): Promise<{ content: string | null; toolCalls: ToolCall[]; toolResults: ToolExecutionResult[] }> {
-    const candidates = this.normalizeCandidates(model, apiKey);
+    const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
 
@@ -550,6 +598,7 @@ export class AiGatewayService {
         ...candidate.extraHeaders,
       };
 
+      let countedFailure = false;
       for (const [i, m] of candidate.models.entries()) {
       const watchdog = this.createStreamWatchdog(signal);
       try {
@@ -574,6 +623,8 @@ export class AiGatewayService {
           const text = await res.text();
           errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
           this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+          // 5xx, 429 and broken responses count toward the circuit breaker.
+          if (res.ok || res.status >= 500 || res.status === 429) countedFailure = true;
           if (res.status === 503 || res.status === 429) {
             await this.sleep(500 * (i + 1));
           }
@@ -751,6 +802,7 @@ export class AiGatewayService {
             },
           }));
 
+        await this.breaker.recordSuccess(candidate.provider);
         this.logUsage(opts?.label, candidate, m, usage);
         return { content: content || null, toolCalls, toolResults };
       } catch (err) {
@@ -758,17 +810,20 @@ export class AiGatewayService {
           const msg = `stream ${watchdog.timedOut} timeout`;
           errors.push(`${candidate.provider}/${m}: ${msg}`);
           this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} ${msg} — failing over`);
+          countedFailure = true;
         } else if (isCancellation(err) || signal?.aborted) {
           throw isCancellation(err) ? err : new CancelledError();
         } else {
           const msg = err instanceof Error ? err.message : String(err);
           errors.push(`${candidate.provider}/${m}: ${msg}`);
           this.logger.warn(`chatCompletionsWithToolsStream model ${candidate.provider}/${m} error: ${msg}`);
+          countedFailure = true;
         }
       } finally {
         watchdog.stop();
       }
       }
+      if (countedFailure) await this.breaker.recordFailure(candidate.provider);
     }
 
     this.logger.error(`All chatCompletionsWithToolsStream models failed: ${errors.join('; ')}`);
@@ -781,7 +836,7 @@ export class AiGatewayService {
     model: string | string[],
     apiKey?: AiKeyInput,
   ): Promise<{ content: string | null; toolCalls: ToolCall[] }> {
-    const candidates = this.normalizeCandidates(model, apiKey);
+    const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
 
@@ -793,6 +848,7 @@ export class AiGatewayService {
         ...candidate.extraHeaders,
       };
 
+      let countedFailure = false;
       for (const [i, m] of candidate.models.entries()) {
       try {
         const res = await fetch(url, {
@@ -813,6 +869,8 @@ export class AiGatewayService {
           const text = await res.text();
           errors.push(`${candidate.provider}/${m}: HTTP ${res.status} ${text.slice(0, 200)}`);
           this.logger.warn(`chatCompletionsWithTools model ${candidate.provider}/${m} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+          // 5xx and 429 count toward the circuit breaker; other 4xx do not.
+          if (res.status >= 500 || res.status === 429) countedFailure = true;
           if (res.status === 503 || res.status === 429) {
             await this.sleep(500 * (i + 1));
           }
@@ -825,13 +883,16 @@ export class AiGatewayService {
         const toolCalls = Array.isArray(message?.tool_calls)
           ? (message.tool_calls as ToolCall[]).filter((tc) => tc.type === 'function')
           : [];
+        await this.breaker.recordSuccess(candidate.provider);
         return { content, toolCalls };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`${candidate.provider}/${m}: ${msg}`);
         this.logger.warn(`chatCompletionsWithTools model ${candidate.provider}/${m} error: ${msg}`);
+        countedFailure = true;
       }
       }
+      if (countedFailure) await this.breaker.recordFailure(candidate.provider);
     }
 
     this.logger.error(`All chatCompletionsWithTools models failed: ${errors.join('; ')}`);

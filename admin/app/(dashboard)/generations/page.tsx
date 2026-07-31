@@ -22,6 +22,9 @@ import {
   Clock,
   Server,
   AlertCircle,
+  Percent,
+  Coins,
+  RotateCcw,
 } from "lucide-react";
 import { KPICard } from "@/components/dashboard/kpi-card";
 import { ChartCard } from "@/components/dashboard/chart-card";
@@ -39,6 +42,8 @@ const STATUS_COLORS: Record<string, string> = {
   completed: "#10B981",
   failed: "#EF4444",
   started: "#F59E0B",
+  cancelled: "#94A3B8",
+  budget_exhausted: "#F97316",
 };
 
 export default function GenerationsPage() {
@@ -67,6 +72,8 @@ export default function GenerationsPage() {
     queryFn: fetchSandboxInventory,
     refetchInterval: 10000,
   });
+
+  const topFailingNodes = metrics?.topFailingNodes ?? [];
 
   const generationColumns = useMemo<ColumnDef<Generation>[]>(
     () => [
@@ -159,6 +166,36 @@ export default function GenerationsPage() {
         />
       </div>
 
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <KPICard
+          title="Success rate (24h)"
+          value={metrics?.successRate?.last24h ?? 0}
+          isPercent
+          icon={<Percent className="h-5 w-5" />}
+          color="emerald"
+        />
+        <KPICard
+          title="Success rate (7d)"
+          value={metrics?.successRate?.last7d ?? 0}
+          isPercent
+          icon={<Percent className="h-5 w-5" />}
+          color="cyan"
+        />
+        <KPICard
+          title="Avg tokens / generation"
+          value={metrics?.avgTotalTokens ?? 0}
+          icon={<Coins className="h-5 w-5" />}
+          color="purple"
+        />
+        <KPICard
+          title="Retry rate"
+          value={metrics?.retryRate ?? 0}
+          isPercent
+          icon={<RotateCcw className="h-5 w-5" />}
+          color="amber"
+        />
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <ChartCard title="Daily generation trend">
           <ResponsiveContainer width="100%" height={240}>
@@ -201,6 +238,41 @@ export default function GenerationsPage() {
           </ResponsiveContainer>
         </ChartCard>
       </div>
+
+      <ChartCard title={`Top failing nodes (30d) — p95 duration ${Math.round((metrics?.p95DurationMs ?? 0) / 1000)}s`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-xs uppercase text-muted-foreground border-b border-white/5">
+              <tr>
+                <th className="py-2 pr-4">Node</th>
+                <th className="py-2 pr-4">Attempts</th>
+                <th className="py-2 pr-4">Failures</th>
+                <th className="py-2">Failure rate</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {topFailingNodes.length ? (
+                topFailingNodes.map((n) => (
+                  <tr key={n.node}>
+                    <td className="py-2 pr-4 font-mono text-xs">{n.node}</td>
+                    <td className="py-2 pr-4">{n.attempts}</td>
+                    <td className="py-2 pr-4">{n.failures}</td>
+                    <td className="py-2">
+                      <span className={n.failureRate > 10 ? "text-red-400" : "text-muted-foreground"}>
+                        {n.failureRate}%
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={4} className="py-4 text-muted-foreground">No node failures recorded.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </ChartCard>
 
       <ChartCard title={`Sandboxes (${sandboxes?.healthy ?? 0}/${sandboxes?.total ?? 0} healthy)`}>
         <div className="overflow-x-auto">
@@ -253,6 +325,8 @@ export default function GenerationsPage() {
             <option value="started">Started</option>
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="budget_exhausted">Budget exhausted</option>
           </select>
         </div>
 

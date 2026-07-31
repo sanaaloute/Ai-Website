@@ -1,7 +1,9 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { E2BService, SandboxGoneError, SandboxNotFoundError } from '@/lib/e2b.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
+import { RedisService } from '@/lib/redis.service';
 import { env } from '@/config/env';
+import { runsWorker } from '@/modules/job-queue/app-role';
 
 const CHECK_INTERVAL_MS = 30 * 1000;
 const RENEWAL_WINDOW_MS = 10 * 60 * 1000;
@@ -9,20 +11,30 @@ const DEAD_THRESHOLD_MS = 10 * 60 * 1000;
 // A renewing flag older than this is considered stale (its renewal crashed
 // mid-flight) and no longer blocks auto-renewal.
 const RENEWING_STALE_MS = 15 * 60 * 1000;
+// Distributed lock so exactly ONE worker replica runs the renewal sweep even
+// when scaled (--scale worker=N). Refreshed each tick; if the holder dies the
+// lock expires and another replica takes over within ~one TTL.
+const SWEEP_LOCK_KEY = 'sandbox:lifecycle:sweep-lock';
+const SWEEP_LOCK_TTL_MS = 20 * 1000;
 
 @Injectable()
 export class SandboxLifecycleService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SandboxLifecycleService.name);
   private interval: ReturnType<typeof setInterval> | null = null;
+  private readonly lockToken = crypto.randomUUID();
 
   constructor(
     private readonly e2b: E2BService,
     private readonly entitlements: EntitlementsService,
+    private readonly redis: RedisService,
   ) {}
 
   onModuleInit() {
+    // API-only replicas (APP_ROLE=api) must not run the renewal cron; the
+    // worker process owns it.
+    if (!runsWorker()) return;
     this.interval = setInterval(() => {
-      void this.checkRenewals();
+      void this.runSweep();
     }, CHECK_INTERVAL_MS);
   }
 
@@ -31,6 +43,26 @@ export class SandboxLifecycleService implements OnModuleInit, OnModuleDestroy {
       clearInterval(this.interval);
       this.interval = null;
     }
+  }
+
+  /**
+   * Acquires (or refreshes, when we already hold it) the sweep lock, then runs
+   * the renewal check. Replicas that lose the race skip the tick.
+   */
+  private async runSweep() {
+    try {
+      const client = this.redis.getClient();
+      const acquired = await client.set(SWEEP_LOCK_KEY, this.lockToken, 'PX', SWEEP_LOCK_TTL_MS, 'NX');
+      if (acquired !== 'OK') {
+        const holder = await client.get(SWEEP_LOCK_KEY);
+        if (holder !== this.lockToken) return; // another replica owns the sweep
+        await client.pexpire(SWEEP_LOCK_KEY, SWEEP_LOCK_TTL_MS);
+      }
+    } catch (e) {
+      this.logger.warn(`Sweep lock check failed; skipping tick: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    await this.checkRenewals();
   }
 
   private async checkRenewals() {

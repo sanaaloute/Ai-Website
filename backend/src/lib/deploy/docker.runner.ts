@@ -120,7 +120,10 @@ export class DockerDeployRunner implements DeployProvider {
   async deploy(params: DeployParams): Promise<DeployResult> {
     const requestId = `docker-${Date.now()}`;
     const slug = this.sanitize(params.projectName);
-    const domain = (params.customDomain || `${slug}.${env().deployBaseDomain}`).replace(/^https?:\/\//, '');
+    // A persisted/requested custom domain gets its own Traefik router on top of
+    // the <slug>.<DEPLOY_BASE_DOMAIN> one; the site's canonical URL prefers it.
+    const customDomain = (params.customDomain ?? '').replace(/^https?:\/\//, '') || undefined;
+    const domain = customDomain || `${slug}.${env().deployBaseDomain}`;
     const container = this.container(slug);
     const image = `aiwebsite/site-${slug}:${Date.now()}`;
     const volume = `${container}-data`;
@@ -192,7 +195,7 @@ export class DockerDeployRunner implements DeployProvider {
       }
 
       // 5) Run with resource limits, a volume for SQLite, and Traefik labels.
-      const runArgs = this.buildRunArgs({ slug, domain, domainUrl, tls, container, volume, image, framework, params });
+      const runArgs = this.buildRunArgs({ slug, domain, customDomain, domainUrl, tls, container, volume, image, framework, params });
       const start = await docker(runArgs, { timeoutMs: 60_000 });
       if (start.code !== 0) {
         throw new Error(`docker run failed: ${(start.stderr || start.stdout).trim()}`);
@@ -302,6 +305,7 @@ export class DockerDeployRunner implements DeployProvider {
   private buildRunArgs(args: {
     slug: string;
     domain: string;
+    customDomain?: string;
     domainUrl: string;
     tls: boolean;
     container: string;
@@ -310,9 +314,14 @@ export class DockerDeployRunner implements DeployProvider {
     framework: 'next' | 'vite';
     params: DeployParams;
   }): string[] {
-    const { slug, domain, domainUrl, tls, container, volume, image, framework, params } = args;
+    const { slug, customDomain, domainUrl, tls, container, volume, image, framework, params } = args;
     const network = env().siteNetwork;
     const router = `site-${slug}`;
+    // The base-domain router always serves <slug>.<DEPLOY_BASE_DOMAIN>; a custom
+    // domain is added as a SECOND router below (same service/entrypoints/TLS),
+    // so the default URL keeps working. Labels are byte-identical to before
+    // when no custom domain is set.
+    const baseDomain = `${slug}.${env().deployBaseDomain}`;
     const siteEnv: Record<string, string> =
       framework === 'next'
         ? {
@@ -351,7 +360,7 @@ export class DockerDeployRunner implements DeployProvider {
       '--label',
       'traefik.enable=true',
       '--label',
-      `traefik.http.routers.${router}.rule=Host(\`${domain}\`)`,
+      `traefik.http.routers.${router}.rule=Host(\`${baseDomain}\`)`,
       '--label',
       `traefik.http.routers.${router}.entrypoints=${tls ? 'websecure' : 'web'}`,
     ];
@@ -367,6 +376,21 @@ export class DockerDeployRunner implements DeployProvider {
       '--label',
       `traefik.docker.network=${network}`,
     );
+    if (customDomain) {
+      // Second router for the custom host, reusing the same service (port 3000),
+      // entrypoints and TLS resolver as the base-domain router.
+      out.push(
+        '--label',
+        `traefik.http.routers.${router}-custom.rule=Host(\`${customDomain}\`)`,
+        '--label',
+        `traefik.http.routers.${router}-custom.entrypoints=${tls ? 'websecure' : 'web'}`,
+        '--label',
+        `traefik.http.routers.${router}-custom.service=${router}`,
+      );
+      if (tls) {
+        out.push('--label', `traefik.http.routers.${router}-custom.tls.certresolver=le`);
+      }
+    }
     for (const [k, v] of Object.entries(siteEnv)) {
       out.push('-e', `${k}=${v}`);
     }

@@ -8,18 +8,25 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var DeployService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DeployService = void 0;
 const common_1 = require("@nestjs/common");
 const env_1 = require("../../config/env");
 const vercel_service_1 = require("../vercel.service");
+const prisma_service_1 = require("../prisma.service");
+const encryption_service_1 = require("../encryption.service");
+const database_utils_1 = require("../../modules/database/database.utils");
 const docker_runner_1 = require("./docker.runner");
 const coolify_runner_1 = require("./coolify.runner");
-let DeployService = class DeployService {
-    constructor(vercel, docker, coolify) {
+let DeployService = DeployService_1 = class DeployService {
+    constructor(vercel, docker, coolify, prisma, encryption) {
         this.vercel = vercel;
         this.docker = docker;
         this.coolify = coolify;
+        this.prisma = prisma;
+        this.encryption = encryption;
+        this.logger = new common_1.Logger(DeployService_1.name);
     }
     get activeProvider() {
         return (0, env_1.env)().deployProvider;
@@ -31,7 +38,44 @@ let DeployService = class DeployService {
         return this.provider().checkDomain(domain);
     }
     async deploy(params) {
-        return this.provider().deploy(params);
+        return this.provider().deploy(await this.withProjectDatabaseEnv(params));
+    }
+    async withProjectDatabaseEnv(params) {
+        if (!params.projectId)
+            return params;
+        try {
+            let next = params;
+            if (!next.customDomain) {
+                const project = await this.prisma.projects.findUnique({
+                    where: { id: params.projectId },
+                    select: { custom_domain: true },
+                });
+                if (project?.custom_domain) {
+                    next = { ...next, customDomain: project.custom_domain };
+                }
+            }
+            const db = await this.prisma.project_databases.findUnique({
+                where: { project_id: params.projectId },
+            });
+            if (!db || db.status !== 'active')
+                return next;
+            const password = this.encryption.decrypt(db.password_encrypted);
+            const platformUrl = process.env.DATABASE_URL;
+            if (!password || !platformUrl)
+                return next;
+            return {
+                ...next,
+                env: {
+                    ...next.env,
+                    DATABASE_URL: (0, database_utils_1.buildProjectDatabaseUrl)(platformUrl, db.role_name, password, db.schema_name),
+                },
+            };
+        }
+        catch (err) {
+            this.logger.warn(`Database env injection skipped for project ${params.projectId}: ` +
+                (err instanceof Error ? err.message : String(err)));
+            return params;
+        }
     }
     async status(deploymentUuid, appUuid) {
         return this.provider().status(deploymentUuid, appUuid);
@@ -49,10 +93,12 @@ let DeployService = class DeployService {
     }
 };
 exports.DeployService = DeployService;
-exports.DeployService = DeployService = __decorate([
+exports.DeployService = DeployService = DeployService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [vercel_service_1.VercelService,
         docker_runner_1.DockerDeployRunner,
-        coolify_runner_1.CoolifyDeployRunner])
+        coolify_runner_1.CoolifyDeployRunner,
+        prisma_service_1.PrismaService,
+        encryption_service_1.EncryptionService])
 ], DeployService);
 //# sourceMappingURL=deploy.service.js.map

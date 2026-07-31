@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { env } from '@/config/env';
 import { VercelService } from '@/lib/vercel.service';
+import { PrismaService } from '@/lib/prisma.service';
+import { EncryptionService } from '@/lib/encryption.service';
+import { buildProjectDatabaseUrl } from '@/modules/database/database.utils';
 import { DockerDeployRunner } from './docker.runner';
 import { CoolifyDeployRunner } from './coolify.runner';
 import {
@@ -23,10 +26,14 @@ import {
  */
 @Injectable()
 export class DeployService {
+  private readonly logger = new Logger(DeployService.name);
+
   constructor(
     private readonly vercel: VercelService,
     private readonly docker: DockerDeployRunner,
     private readonly coolify: CoolifyDeployRunner,
+    private readonly prisma: PrismaService,
+    private readonly encryption: EncryptionService,
   ) {}
 
   get activeProvider(): DeployProviderName {
@@ -42,7 +49,51 @@ export class DeployService {
   }
 
   async deploy(params: DeployParams): Promise<DeployResult> {
-    return this.provider().deploy(params);
+    return this.provider().deploy(await this.withProjectDatabaseEnv(params));
+  }
+
+  /**
+   * When the project has a provisioned managed database, inject its connection
+   * string as DATABASE_URL into the deployment env. Also threads the persisted
+   * custom domain (set via /api/deploy/custom-domain for self-hosted deploys)
+   * into the params so the docker runner can add a Traefik router for it — an
+   * explicit params.customDomain always wins. No DB state (or any lookup
+   * failure) → params pass through unchanged.
+   */
+  private async withProjectDatabaseEnv(params: DeployParams): Promise<DeployParams> {
+    if (!params.projectId) return params;
+    try {
+      let next = params;
+      if (!next.customDomain) {
+        const project = await this.prisma.projects.findUnique({
+          where: { id: params.projectId },
+          select: { custom_domain: true },
+        });
+        if (project?.custom_domain) {
+          next = { ...next, customDomain: project.custom_domain };
+        }
+      }
+      const db = await this.prisma.project_databases.findUnique({
+        where: { project_id: params.projectId },
+      });
+      if (!db || db.status !== 'active') return next;
+      const password = this.encryption.decrypt(db.password_encrypted);
+      const platformUrl = process.env.DATABASE_URL;
+      if (!password || !platformUrl) return next;
+      return {
+        ...next,
+        env: {
+          ...next.env,
+          DATABASE_URL: buildProjectDatabaseUrl(platformUrl, db.role_name, password, db.schema_name),
+        },
+      };
+    } catch (err) {
+      this.logger.warn(
+        `Database env injection skipped for project ${params.projectId}: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+      return params;
+    }
   }
 
   async status(deploymentUuid: string, appUuid: string): Promise<Record<string, unknown>> {

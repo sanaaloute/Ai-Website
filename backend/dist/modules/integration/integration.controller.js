@@ -1,10 +1,43 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
@@ -15,10 +48,12 @@ var IntegrationController_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IntegrationController = void 0;
 const common_1 = require("@nestjs/common");
+const dns = __importStar(require("node:dns"));
 const auth_guard_1 = require("../../common/guards/auth.guard");
 const user_decorator_1 = require("../../common/decorators/user.decorator");
 const github_service_1 = require("../../lib/github.service");
 const deploy_service_1 = require("../../lib/deploy/deploy.service");
+const vercel_service_1 = require("../../lib/vercel.service");
 const integration_token_service_1 = require("../../lib/integration-token.service");
 const e2b_service_1 = require("../../lib/e2b.service");
 const idempotency_service_1 = require("../../lib/idempotency.service");
@@ -31,10 +66,12 @@ const OAUTH_NEXT_COOKIE = 'github_oauth_next';
 const GITHUB_ACCESS_COOKIE = 'github_access';
 const GITHUB_REFRESH_COOKIE = 'github_refresh';
 const GITHUB_PROVIDER = 'github';
+const CUSTOM_DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 let IntegrationController = IntegrationController_1 = class IntegrationController {
-    constructor(github, deploy, tokens, e2b, supabase, idempotency, projectService, entitlements) {
+    constructor(github, deploy, vercel, tokens, e2b, supabase, idempotency, projectService, entitlements) {
         this.github = github;
         this.deploy = deploy;
+        this.vercel = vercel;
         this.tokens = tokens;
         this.e2b = e2b;
         this.supabase = supabase;
@@ -227,6 +264,64 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         }
         return this.deploy.status(deploymentUuid, appUuid);
     }
+    async addCustomDomain(user, body) {
+        const domain = this.parseCustomDomain(body.domain);
+        await this.entitlements.assertFeature(user.id, 'custom_domain');
+        return this.addVercelCustomDomain(user.id, body.projectId, domain);
+    }
+    async verifyCustomDomain(user, body) {
+        const domain = this.parseCustomDomain(body.domain);
+        await this.entitlements.assertFeature(user.id, 'custom_domain');
+        return this.verifyVercelCustomDomain(user.id, body.projectId, domain);
+    }
+    async deployAddCustomDomain(user, body) {
+        const domain = this.parseCustomDomain(body.domain);
+        await this.entitlements.assertFeature(user.id, 'custom_domain');
+        if (this.deploy.activeProvider === 'vercel') {
+            return this.addVercelCustomDomain(user.id, body.projectId, domain);
+        }
+        if (!body.projectId) {
+            throw new common_1.HttpException({ success: false, error: 'projectId required' }, common_1.HttpStatus.BAD_REQUEST);
+        }
+        const { data } = await this.supabase.admin
+            .from('projects')
+            .update({ custom_domain: domain })
+            .eq('id', body.projectId)
+            .eq('user_id', user.id)
+            .select('id');
+        if (!data || data.length === 0) {
+            throw new common_1.HttpException({ success: false, error: 'Project not found' }, common_1.HttpStatus.NOT_FOUND);
+        }
+        const ip = await this.resolveSitePublicIp();
+        if (!ip) {
+            throw new common_1.HttpException({ success: false, error: 'Server public IP is not configured (set SITE_PUBLIC_IP)' }, common_1.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        const labels = domain.split('.');
+        const name = labels.length > 2 ? labels.slice(0, -2).join('.') : '@';
+        return {
+            success: true,
+            domain,
+            records: [{ type: 'A', name, value: ip }],
+            misconfigured: true,
+        };
+    }
+    async deployVerifyCustomDomain(user, body) {
+        const domain = this.parseCustomDomain(body.domain);
+        await this.entitlements.assertFeature(user.id, 'custom_domain');
+        if (this.deploy.activeProvider === 'vercel') {
+            return this.verifyVercelCustomDomain(user.id, body.projectId, domain);
+        }
+        const expectedIp = await this.resolveSitePublicIp();
+        if (!expectedIp) {
+            return { success: true, domain, verified: false };
+        }
+        const [v4, v6] = await Promise.all([
+            dns.promises.resolve4(domain).catch(() => []),
+            dns.promises.resolve6(domain).catch(() => []),
+        ]);
+        const verified = [...v4, ...v6].includes(expectedIp);
+        return { success: true, domain, verified };
+    }
     async connectUserSupabase(user, sandboxId, body) {
         if (!sandboxId || !body.supabaseUrl) {
             throw new common_1.HttpException({ success: false, error: 'sandboxId and supabaseUrl required' }, common_1.HttpStatus.BAD_REQUEST);
@@ -253,6 +348,61 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
     parseCookie(cookieHeader, name) {
         const match = cookieHeader.match(new RegExp(`(?:^|;)\\s*${name}=([^;]+)`));
         return match ? decodeURIComponent(match[1]) : undefined;
+    }
+    parseCustomDomain(domain) {
+        const normalized = (domain ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        if (!normalized || !CUSTOM_DOMAIN_REGEX.test(normalized)) {
+            throw new common_1.HttpException({ success: false, error: 'A valid domain is required (e.g. app.example.com)' }, common_1.HttpStatus.BAD_REQUEST);
+        }
+        return normalized;
+    }
+    async resolveVercelProjectId(userId, projectId) {
+        if (!projectId) {
+            throw new common_1.HttpException({ success: false, error: 'projectId required' }, common_1.HttpStatus.BAD_REQUEST);
+        }
+        const { data } = await this.supabase.admin
+            .from('projects')
+            .select('vercel_project_id')
+            .eq('id', projectId)
+            .eq('user_id', userId)
+            .maybeSingle();
+        const vercelProjectId = data?.vercel_project_id;
+        if (!vercelProjectId) {
+            throw new common_1.HttpException({ success: false, error: 'Project is not deployed to Vercel yet' }, common_1.HttpStatus.BAD_REQUEST);
+        }
+        return vercelProjectId;
+    }
+    async addVercelCustomDomain(userId, projectId, domain) {
+        const vercelProjectId = await this.resolveVercelProjectId(userId, projectId);
+        const added = await this.vercel.addDomain(vercelProjectId, domain);
+        if (!added.success) {
+            throw new common_1.HttpException({ success: false, error: added.error || 'Could not add domain' }, common_1.HttpStatus.BAD_GATEWAY);
+        }
+        const config = await this.vercel.getDomainConfig(domain);
+        return {
+            success: true,
+            domain,
+            records: config.records,
+            misconfigured: config.misconfigured ?? true,
+        };
+    }
+    async verifyVercelCustomDomain(userId, projectId, domain) {
+        const vercelProjectId = await this.resolveVercelProjectId(userId, projectId);
+        const result = await this.vercel.verifyDomain(vercelProjectId, domain);
+        if (!result.success) {
+            throw new common_1.HttpException({ success: false, error: result.error || 'Could not verify domain' }, common_1.HttpStatus.BAD_GATEWAY);
+        }
+        return { success: true, domain, verified: result.verified };
+    }
+    async resolveSitePublicIp() {
+        const fromEnv = process.env.SITE_PUBLIC_IP?.trim();
+        if (fromEnv)
+            return fromEnv;
+        const baseDomain = (0, env_1.env)().deployBaseDomain;
+        if (!baseDomain || baseDomain === 'localhost')
+            return null;
+        const addresses = await dns.promises.resolve4(baseDomain).catch(() => []);
+        return addresses[0] ?? null;
     }
     async resolveGithubTokens(userId) {
         const stored = await this.tokens.get(userId, GITHUB_PROVIDER);
@@ -335,6 +485,42 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], IntegrationController.prototype, "vercelStatus", null);
 __decorate([
+    (0, common_1.Post)('vercel/custom-domain'),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    __param(0, (0, user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], IntegrationController.prototype, "addCustomDomain", null);
+__decorate([
+    (0, common_1.Post)('vercel/custom-domain/verify'),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    __param(0, (0, user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], IntegrationController.prototype, "verifyCustomDomain", null);
+__decorate([
+    (0, common_1.Post)('deploy/custom-domain'),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    __param(0, (0, user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], IntegrationController.prototype, "deployAddCustomDomain", null);
+__decorate([
+    (0, common_1.Post)('deploy/custom-domain/verify'),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    __param(0, (0, user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], IntegrationController.prototype, "deployVerifyCustomDomain", null);
+__decorate([
     (0, common_1.Post)('integrations/user-supabase/connect'),
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
@@ -364,6 +550,7 @@ exports.IntegrationController = IntegrationController = IntegrationController_1 
     (0, common_1.Controller)('api'),
     __metadata("design:paramtypes", [github_service_1.GithubService,
         deploy_service_1.DeployService,
+        vercel_service_1.VercelService,
         integration_token_service_1.IntegrationTokenService,
         e2b_service_1.E2BService,
         supabase_service_1.SupabaseService,

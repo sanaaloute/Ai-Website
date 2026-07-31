@@ -804,7 +804,7 @@ export interface BillingPlan {
 export interface PlanLimitError {
   code: 'PLAN_LIMIT';
   feature: PlanFeatureId | null;
-  quota: 'generations' | 'sandbox_hours' | 'projects' | null;
+  quota: 'generations' | 'sandbox_hours' | 'projects' | 'tokens' | null;
   requiredPlan: 'basic' | 'standard' | 'pro';
   message: string;
 }
@@ -873,6 +873,51 @@ export async function deployToVercel(body: {
     { ...rest, customDomain: frontendDomain },
     'deployToVercel'
   );
+}
+
+export interface VercelDnsRecord {
+  type: 'A' | 'CNAME';
+  name: string;
+  value: string;
+}
+
+export async function addVercelCustomDomain(body: { projectId: string; domain: string }) {
+  return apiPost<{
+    success: boolean;
+    domain: string;
+    records: VercelDnsRecord[];
+    misconfigured: boolean;
+  }>('/vercel/custom-domain', body, 'addVercelCustomDomain');
+}
+
+export async function verifyVercelCustomDomain(body: { projectId: string; domain: string }) {
+  return apiPost<{
+    success: boolean;
+    domain: string;
+    verified: boolean;
+  }>('/vercel/custom-domain/verify', body, 'verifyVercelCustomDomain');
+}
+
+/**
+ * Provider-agnostic custom-domain endpoints: the backend branches on
+ * DEPLOY_PROVIDER ('vercel' → Vercel API; 'docker' → persist + A-record
+ * instructions / DNS check). Response shapes match the Vercel-specific ones.
+ */
+export async function addDeployCustomDomain(body: { projectId: string; domain: string }) {
+  return apiPost<{
+    success: boolean;
+    domain: string;
+    records: VercelDnsRecord[];
+    misconfigured: boolean;
+  }>('/deploy/custom-domain', body, 'addDeployCustomDomain');
+}
+
+export async function verifyDeployCustomDomain(body: { projectId: string; domain: string }) {
+  return apiPost<{
+    success: boolean;
+    domain: string;
+    verified: boolean;
+  }>('/deploy/custom-domain/verify', body, 'verifyDeployCustomDomain');
 }
 
 export async function getPocketbaseTemplate() {

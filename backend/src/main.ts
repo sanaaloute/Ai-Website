@@ -1,3 +1,6 @@
+// Sentry init must run before any other import (loads dotenv itself; no-op
+// without SENTRY_DSN).
+import './instrument';
 import 'dotenv/config';
 
 import { NestFactory } from '@nestjs/core';

@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useRef, useEffect } from 'react';
+import { useSandboxStore } from '@/stores/sandboxStore';
 import { setCurrentSandboxId } from '@/lib/sandbox/sandboxClientSession';
 
 export interface SandboxData {
@@ -9,14 +10,14 @@ export interface SandboxData {
   [key: string]: unknown;
 }
 
+/**
+ * Thin adapter over the sandbox zustand store. The store holds the plain
+ * state so workspace components can subscribe directly; refs and the
+ * ref-syncing sandboxData setter stay in this per-page hook.
+ */
 export function useWorkspaceSandbox() {
-  const [sandboxData, setSandboxData] = useState<SandboxData | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewHealthIssue, setPreviewHealthIssue] = useState<string | null>(null);
-  const [visualSelectMode, setVisualSelectMode] = useState(false);
-  const [screenshotError, setScreenshotError] = useState<string | null>(null);
-  const [isScreenshotLoaded, setIsScreenshotLoaded] = useState(false);
-  const [isLandingBoot, setIsLandingBoot] = useState(false);
+  const state = useSandboxStore();
+  const { sandboxData, setSandboxData } = state;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const latestSandboxDataRef = useRef<SandboxData | null>(null);
@@ -49,18 +50,18 @@ export function useWorkspaceSandbox() {
     // State
     sandboxData,
     setSandboxData: setSandboxDataSync,
-    previewError,
-    setPreviewError,
-    previewHealthIssue,
-    setPreviewHealthIssue,
-    visualSelectMode,
-    setVisualSelectMode,
-    screenshotError,
-    setScreenshotError,
-    isScreenshotLoaded,
-    setIsScreenshotLoaded,
-    isLandingBoot,
-    setIsLandingBoot,
+    previewError: state.previewError,
+    setPreviewError: state.setPreviewError,
+    previewHealthIssue: state.previewHealthIssue,
+    setPreviewHealthIssue: state.setPreviewHealthIssue,
+    visualSelectMode: state.visualSelectMode,
+    setVisualSelectMode: state.setVisualSelectMode,
+    screenshotError: state.screenshotError,
+    setScreenshotError: state.setScreenshotError,
+    isScreenshotLoaded: state.isScreenshotLoaded,
+    setIsScreenshotLoaded: state.setIsScreenshotLoaded,
+    isLandingBoot: state.isLandingBoot,
+    setIsLandingBoot: state.setIsLandingBoot,
     // Refs
     iframeRef,
     latestSandboxDataRef,

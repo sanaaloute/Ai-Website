@@ -1,0 +1,70 @@
+name: Eval
+
+# Manual-only on purpose: backend/scripts/eval/run-eval.mjs drives the public
+# HTTP API of a RUNNING backend (create sandbox -> agent session -> SSE stream
+# -> fetch files -> kill sandbox). It expects a deployed staging environment;
+# CI does not boot the stack (no Docker services, no databases here).
+#
+# Required configuration before running:
+#   secrets.EVAL_ACCESS_TOKEN  user JWT for the target backend
+#   vars.EVAL_BASE_URL         base URL of the deployed staging backend,
+#                              e.g. https://api.staging.example.com
+#
+# Optional:
+#   secrets.EVAL_ADMIN_TOKEN   admin JWT; enables the token-usage lookup
+
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: 'Run a single eval case id (leave empty for all cases)'
+        required: false
+        type: string
+      min_score:
+        description: 'Aggregate pass threshold (EVAL_MIN_SCORE)'
+        required: false
+        default: '60'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Backend eval harness
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      EVAL_BASE_URL: ${{ vars.EVAL_BASE_URL }}
+      EVAL_ACCESS_TOKEN: ${{ secrets.EVAL_ACCESS_TOKEN }}
+      EVAL_ADMIN_TOKEN: ${{ secrets.EVAL_ADMIN_TOKEN }}
+      EVAL_MIN_SCORE: ${{ inputs.min_score || '60' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The harness (scripts/eval/*.mjs) only uses Node builtins plus the
+      # global fetch API, so there is no `npm ci` step here.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check configuration
+        run: |
+          if [ -z "$EVAL_BASE_URL" ]; then
+            echo "::error::vars.EVAL_BASE_URL is not set. Point it at a deployed staging backend."
+            exit 1
+          fi
+          if [ -z "$EVAL_ACCESS_TOKEN" ]; then
+            echo "::error::secrets.EVAL_ACCESS_TOKEN is not set. Provide a user JWT for $EVAL_BASE_URL."
+            exit 1
+          fi
+
+      - name: Run eval harness
+        run: |
+          args=()
+          if [ -n "${{ inputs.case }}" ]; then
+            args+=("--case=${{ inputs.case }}")
+          fi
+          npm run eval -- "${args[@]}"

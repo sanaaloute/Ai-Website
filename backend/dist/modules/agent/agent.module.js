@@ -20,19 +20,21 @@ const agent_schema_service_1 = require("./services/agent-schema.service");
 const database_seeder_service_1 = require("./services/database-seeder.service");
 const agent_mcp_tool_service_1 = require("./services/agent-mcp-tool.service");
 const mcp_module_1 = require("../mcp/mcp.module");
+const database_module_1 = require("../database/database.module");
 const job_queue_module_1 = require("../job-queue/job-queue.module");
 const rate_limit_service_1 = require("../../common/guards/rate-limit.service");
 const agent_job_service_1 = require("../job-queue/agent-job.service");
+const app_role_1 = require("../job-queue/app-role");
 let AgentModule = class AgentModule {
 };
 exports.AgentModule = AgentModule;
 exports.AgentModule = AgentModule = __decorate([
     (0, common_1.Module)({
-        imports: [job_queue_module_1.JobQueueModule, bullmq_1.BullModule.registerQueue({ name: agent_job_service_1.AGENT_JOB_QUEUE }), mcp_module_1.McpModule],
+        imports: [job_queue_module_1.JobQueueModule, bullmq_1.BullModule.registerQueue({ name: agent_job_service_1.AGENT_JOB_QUEUE }), mcp_module_1.McpModule, database_module_1.DatabaseModule],
         controllers: [agent_controller_1.AgentController],
         providers: [
             agent_service_1.AgentService,
-            agent_processor_1.AgentProcessor,
+            ...((0, app_role_1.runsWorker)() ? [agent_processor_1.AgentProcessor] : []),
             prompt_loader_service_1.PromptLoaderService,
             model_resolver_service_1.ModelResolverService,
             template_service_1.TemplateService,

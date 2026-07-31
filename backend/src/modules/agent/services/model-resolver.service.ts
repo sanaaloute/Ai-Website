@@ -11,6 +11,15 @@ const DEFAULT_ALLOWED_MODELS = ['kimi-k2.5', 'qwen-max'];
 
 type ModelRole = 'reasoning' | 'code' | 'review' | 'fast';
 
+const VALID_ROLES: ReadonlySet<string> = new Set(['reasoning', 'code', 'review', 'fast']);
+
+/**
+ * Default node → role mapping. Cost-conscious defaults: nodes that do simple
+ * classification/verification work (or no LLM work at all) resolve to the
+ * cheap FAST model; heavyweight planning/writing stays on reasoning/code.
+ * Override any entry via AGENT_NODE_ROLES (JSON object, e.g.
+ * {"reviewer":"review","verification":"reasoning"}).
+ */
 const NODE_ROLE_MAP: Record<string, ModelRole> = {
   coordinator: 'reasoning',
   analyzer: 'reasoning',
@@ -19,7 +28,11 @@ const NODE_ROLE_MAP: Record<string, ModelRole> = {
   planner: 'reasoning',
   pre_flight_validator: 'reasoning',
   executor: 'code',
-  reviewer: 'review',
+  reviewer: 'fast',
+  verification: 'fast',
+  file_state_tracker: 'fast',
+  type_checker: 'fast',
+  increment_retry: 'fast',
   visual_qa: 'review',
   functional_qa: 'review',
   a11y_reviewer: 'review',
@@ -28,7 +41,6 @@ const NODE_ROLE_MAP: Record<string, ModelRole> = {
   debugger: 'code',
   answer_generator: 'reasoning',
   database_initializer: 'code',
-  type_checker: 'code',
   chat: 'reasoning',
   analyze_edit_intent: 'reasoning',
   code_component: 'code',
@@ -44,6 +56,43 @@ const NODE_ROLE_MAP: Record<string, ModelRole> = {
 export class ModelResolverService {
   private readonly logger = new Logger(ModelResolverService.name);
   private readonly warned = new Set<string>();
+  /** Parsed-once AGENT_NODE_ROLES overrides (null = not parsed yet). */
+  private nodeRoleOverrides: Record<string, ModelRole> | null = null;
+
+  /**
+   * Role for a node: AGENT_NODE_ROLES override first, then the default map,
+   * then 'reasoning'. The JSON env var is parsed once per instance; entries
+   * with an unknown role are ignored with a warning.
+   */
+  private roleFor(nodeType: string): ModelRole {
+    if (!this.nodeRoleOverrides) {
+      this.nodeRoleOverrides = {};
+      const raw = process.env.AGENT_NODE_ROLES;
+      if (raw) {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            for (const [node, role] of Object.entries(parsed)) {
+              if (VALID_ROLES.has(role)) {
+                this.nodeRoleOverrides[node] = role as ModelRole;
+              } else {
+                this.logger.warn(
+                  `AGENT_NODE_ROLES: ignoring invalid role "${String(role)}" for node "${node}" (valid: reasoning, code, review, fast)`,
+                );
+              }
+            }
+          } else {
+            this.logger.warn('AGENT_NODE_ROLES must be a JSON object mapping node names to roles — ignoring it');
+          }
+        } catch (e) {
+          this.logger.warn(
+            `Could not parse AGENT_NODE_ROLES as JSON — ignoring it: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+      }
+    }
+    return this.nodeRoleOverrides[nodeType] ?? NODE_ROLE_MAP[nodeType] ?? 'reasoning';
+  }
 
   /**
    * Return the ordered list of models to try for a given node/agent role.
@@ -54,7 +103,7 @@ export class ModelResolverService {
    * most capable model, "fast" roles prefer the lightest one.
    */
   resolveSequence(nodeType: string, providerId?: ProviderId): string[] {
-    const role = NODE_ROLE_MAP[nodeType] ?? 'reasoning';
+    const role = this.roleFor(nodeType);
 
     if (providerId) {
       const models = providerModels(providerId);
@@ -114,7 +163,7 @@ export class ModelResolverService {
    * label so [llm-usage] log lines can be attributed per node.
    */
   generationParams(nodeType: string): { temperature: number; maxTokens?: number; label: string } {
-    const role = NODE_ROLE_MAP[nodeType] ?? 'reasoning';
+    const role = this.roleFor(nodeType);
     const e = env();
     const temperature: Record<ModelRole, number> = {
       reasoning: e.aiTempReasoning,

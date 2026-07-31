@@ -53,6 +53,12 @@ async function finalizeNode(state, deps) {
             if (issues.length)
                 summary += `. ${issues.length} review notes available.`;
         }
+        if (state.budgetExhausted) {
+            summary =
+                '⚠️ Generation stopped early to control cost — the token budget for this run was reached. ' +
+                    'Everything completed so far is below; ask me to continue in a new message and I will pick up from here.\n\n' +
+                    summary;
+        }
         const todos = (state.todos ?? []).map((todo) => ({ ...todo, status: 'completed' }));
         return {
             sandboxId: currentSandboxId,

@@ -24,6 +24,7 @@ const health_module_1 = require("./modules/health/health.module");
 const auth_module_1 = require("./modules/auth/auth.module");
 const admin_module_1 = require("./modules/admin/admin.module");
 const pocketbase_module_1 = require("./modules/pocketbase/pocketbase.module");
+const database_module_1 = require("./modules/database/database.module");
 const job_queue_module_1 = require("./modules/job-queue/job-queue.module");
 const templates_module_1 = require("./modules/templates/templates.module");
 let AppModule = class AppModule {
@@ -46,6 +47,7 @@ exports.AppModule = AppModule = __decorate([
             auth_module_1.AuthModule,
             admin_module_1.AdminModule,
             pocketbase_module_1.PocketbaseModule,
+            database_module_1.DatabaseModule,
             job_queue_module_1.JobQueueModule,
             templates_module_1.TemplatesModule,
         ],

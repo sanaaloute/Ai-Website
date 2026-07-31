@@ -4,6 +4,7 @@ import { ToolDefinition, ToolCall } from "../modules/agent/tools/tool-definition
 import type { ToolExecutionResult } from "../modules/agent/tools/tool-executor";
 import { AiKeyInput, ProviderId } from "./llm-providers";
 import { RedisService } from "./redis.service";
+import { ProviderBreakerService } from "./provider-breaker.service";
 export interface LlmUsageScope {
     jobId?: string;
     threadId?: string;
@@ -17,16 +18,18 @@ export interface GenerationOptions {
 }
 export declare class AiGatewayService {
     private readonly redis;
+    private readonly breaker;
     private readonly logger;
     private static readonly NON_STREAMING_LLM_TIMEOUT_MS;
     private static readonly VALIDATION_LLM_TIMEOUT_MS;
-    constructor(redis: RedisService);
+    constructor(redis: RedisService, breaker: ProviderBreakerService);
     private sleep;
     private createAbortSignal;
     private logUsage;
     private accumulateUsage;
     private createStreamWatchdog;
     private normalizeCandidates;
+    private skipOpenProviders;
     chat(prompt: PromptContent, model: string | string[], apiKey?: AiKeyInput): AsyncGenerator<Record<string, unknown>>;
     chatCompletions(messages: Array<{
         role: string;

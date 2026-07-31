@@ -148,6 +148,7 @@ export declare const AgentStateAnnotation: import("@langchain/langgraph").Annota
         (): import("@langchain/langgraph").LastValue<Record<string, unknown> | undefined>;
         Root: <S extends import("@langchain/langgraph").StateDefinition>(sd: S) => import("@langchain/langgraph").AnnotationRoot<S>;
     };
+    managedDatabase: import("@langchain/langgraph").LastValue<boolean | undefined>;
     templateDigest: import("@langchain/langgraph").LastValue<Record<string, string> | undefined>;
     designSpec: import("@langchain/langgraph").LastValue<DesignSpec | undefined>;
     databaseStatus: {
@@ -346,6 +347,7 @@ export declare const AgentStateAnnotation: import("@langchain/langgraph").Annota
         (): import("@langchain/langgraph").LastValue<string | undefined>;
         Root: <S extends import("@langchain/langgraph").StateDefinition>(sd: S) => import("@langchain/langgraph").AnnotationRoot<S>;
     };
+    budgetExhausted: import("@langchain/langgraph").LastValue<boolean | undefined>;
     messages: import("@langchain/langgraph").BaseChannel<ChatMessage[], ChatMessage[] | import("@langchain/langgraph").OverwriteValue<ChatMessage[]>, unknown>;
 }>;
 export type AgentState = typeof AgentStateAnnotation.State;

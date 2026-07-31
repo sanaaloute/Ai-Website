@@ -25,9 +25,10 @@ const template_service_1 = require("./services/template.service");
 const agent_persistence_service_1 = require("./services/agent-persistence.service");
 const database_seeder_service_1 = require("./services/database-seeder.service");
 const agent_mcp_tool_service_1 = require("./services/agent-mcp-tool.service");
+const database_service_1 = require("../database/database.service");
 const cancellation_1 = require("../../lib/cancellation");
 let AgentService = AgentService_1 = class AgentService {
-    constructor(aiGateway, e2b, providerKeys, promptLoader, modelResolver, templateService, persistence, databaseSeeder, agentMcpToolService) {
+    constructor(aiGateway, e2b, providerKeys, promptLoader, modelResolver, templateService, persistence, databaseSeeder, agentMcpToolService, databaseService) {
         this.aiGateway = aiGateway;
         this.e2b = e2b;
         this.providerKeys = providerKeys;
@@ -37,11 +38,26 @@ let AgentService = AgentService_1 = class AgentService {
         this.persistence = persistence;
         this.databaseSeeder = databaseSeeder;
         this.agentMcpToolService = agentMcpToolService;
+        this.databaseService = databaseService;
         this.logger = new common_1.Logger(AgentService_1.name);
         this.graph = (0, graph_1.buildAgentGraph)(this.persistence);
     }
     async *stream(options, onEvent) {
         const aiCredentials = await this.fetchUserCredentials(options.userId);
+        let managedDatabaseUrl = null;
+        if (options.projectId) {
+            managedDatabaseUrl = await this.databaseService.getDeployConnectionString(options.projectId);
+        }
+        if (managedDatabaseUrl) {
+            try {
+                await this.writeSandboxEnvValue(options.sandboxId, 'DATABASE_URL', managedDatabaseUrl);
+                const parsed = new URL(managedDatabaseUrl);
+                this.logger.log(`Managed database wired for project ${options.projectId}: host=${parsed.host} schema=${parsed.searchParams.get('schema')}`);
+            }
+            catch (e) {
+                this.logger.warn(`Failed to write DATABASE_URL to sandbox .env: ${e instanceof Error ? e.message : String(e)}`);
+            }
+        }
         const initialState = {
             prompt: options.prompt,
             sandboxId: options.sandboxId,
@@ -49,6 +65,7 @@ let AgentService = AgentService_1 = class AgentService {
             userId: options.userId,
             chatHistory: options.chatHistory ?? [],
             aiCredentials,
+            managedDatabase: !!managedDatabaseUrl,
             retryCount: 0,
             reviewRetryCount: 0,
             ...(options.resumeReview
@@ -253,6 +270,14 @@ let AgentService = AgentService_1 = class AgentService {
             return [];
         }
     }
+    async writeSandboxEnvValue(sandboxId, key, value) {
+        const existing = (await this.e2b.readFile(sandboxId, '.env')) ?? '';
+        const lines = existing
+            .split('\n')
+            .filter((line) => line.trim() !== '' && !line.startsWith(`${key}=`));
+        lines.push(`${key}=${value}`);
+        await this.e2b.writeFile(sandboxId, '.env', `${lines.join('\n')}\n`);
+    }
 };
 exports.AgentService = AgentService;
 exports.AgentService = AgentService = AgentService_1 = __decorate([
@@ -265,7 +290,8 @@ exports.AgentService = AgentService = AgentService_1 = __decorate([
         template_service_1.TemplateService,
         agent_persistence_service_1.AgentPersistenceService,
         database_seeder_service_1.DatabaseSeederService,
-        agent_mcp_tool_service_1.AgentMcpToolService])
+        agent_mcp_tool_service_1.AgentMcpToolService,
+        database_service_1.DatabaseService])
 ], AgentService);
 function parseUpdateChunk(chunk) {
     let payload;

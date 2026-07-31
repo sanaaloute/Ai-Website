@@ -140,6 +140,10 @@ model project_generations {
   prompt_tokens     BigInt?
   completion_tokens BigInt?
   total_tokens      BigInt?
+  retry_count       Int      @default(0)
+  node_stats        Json?
+  duration_ms       BigInt?
+  models_used       String[]
   projects     projects? @relation(fields: [project_id], references: [id], onUpdate: NoAction)
   users        users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -265,11 +269,13 @@ model projects {
   vercel_project_id      String?               @db.VarChar
   vercel_domain_url      String?               @db.VarChar
   vercel_deployed_at     DateTime?             @db.Timestamp(6)
+  custom_domain          String?               @db.VarChar
   pocketbase_url         String?               @db.VarChar
   pocketbase_admin_url   String?               @db.VarChar
   agent_memories         agent_memories[]
   files                files[]
   project_generations  project_generations[]
+  project_databases    project_databases?
   user                 users                 @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@index([user_id], map: "ix_projects_user_id")
@@ -294,6 +300,20 @@ model files {
 
   @@unique([project_id, path], map: "ix_files_project_id_path")
   @@map("files")
+}
+
+model project_databases {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id         String   @unique @db.Uuid
+  schema_name        String   @db.VarChar
+  role_name          String   @db.VarChar
+  password_encrypted String
+  status             String   @default("active") @db.VarChar
+  created_at         DateTime @default(now()) @db.Timestamp(6)
+  updated_at         DateTime @default(now()) @updatedAt @db.Timestamp(6)
+  project            projects @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("project_databases")
 }
 
 model admin_password_resets {

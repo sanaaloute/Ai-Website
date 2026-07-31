@@ -17,6 +17,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { PocketbaseModule } from './modules/pocketbase/pocketbase.module';
+import { DatabaseModule } from './modules/database/database.module';
 import { JobQueueModule } from './modules/job-queue/job-queue.module';
 import { TemplatesModule } from './modules/templates/templates.module';
 
@@ -39,6 +40,7 @@ import { TemplatesModule } from './modules/templates/templates.module';
     AuthModule,
     AdminModule,
     PocketbaseModule,
+    DatabaseModule,
     JobQueueModule,
     TemplatesModule,
   ],

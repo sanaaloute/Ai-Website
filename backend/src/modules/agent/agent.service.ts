@@ -14,6 +14,7 @@ import { TemplateService } from './services/template.service';
 import { AgentPersistenceService } from './services/agent-persistence.service';
 import { DatabaseSeederService } from './services/database-seeder.service';
 import { AgentMcpToolService } from './services/agent-mcp-tool.service';
+import { DatabaseService } from '@/modules/database/database.service';
 import { isCancellation, isJobTimeoutError } from '@/lib/cancellation';
 
 export interface StreamOptions {
@@ -46,6 +47,7 @@ export class AgentService {
     private readonly persistence: AgentPersistenceService,
     private readonly databaseSeeder: DatabaseSeederService,
     private readonly agentMcpToolService: AgentMcpToolService,
+    private readonly databaseService: DatabaseService,
   ) {
     this.graph = buildAgentGraph(this.persistence);
   }
@@ -56,6 +58,30 @@ export class AgentService {
   ): AsyncGenerator<AgentEvent> {
     const aiCredentials = await this.fetchUserCredentials(options.userId);
 
+    // Managed per-project Postgres (DatabaseModule): when the project has a
+    // provisioned database, wire DATABASE_URL into the sandbox .env before the
+    // graph starts so generated code can use it instead of PocketBase. Only
+    // the `managedDatabase` flag enters graph state — the URL is re-resolved
+    // on every run/resume and never written to checkpoints.
+    let managedDatabaseUrl: string | null = null;
+    if (options.projectId) {
+      managedDatabaseUrl = await this.databaseService.getDeployConnectionString(options.projectId);
+    }
+    if (managedDatabaseUrl) {
+      try {
+        await this.writeSandboxEnvValue(options.sandboxId, 'DATABASE_URL', managedDatabaseUrl);
+        const parsed = new URL(managedDatabaseUrl);
+        // Host/schema only — never log credentials.
+        this.logger.log(
+          `Managed database wired for project ${options.projectId}: host=${parsed.host} schema=${parsed.searchParams.get('schema')}`,
+        );
+      } catch (e) {
+        this.logger.warn(
+          `Failed to write DATABASE_URL to sandbox .env: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
+
     const initialState: AgentState = {
       prompt: options.prompt,
 
@@ -64,6 +90,7 @@ export class AgentService {
       userId: options.userId,
       chatHistory: options.chatHistory ?? [],
       aiCredentials,
+      managedDatabase: !!managedDatabaseUrl,
       retryCount: 0,
       reviewRetryCount: 0,
 
@@ -328,6 +355,20 @@ export class AgentService {
       );
       return [];
     }
+  }
+
+  /**
+   * Merge a key into the sandbox workspace .env without clobbering other keys
+   * (the user-Supabase integration writes VITE_SUPABASE_* there too). Same
+   * mechanism as that path: read via E2BService, rewrite the whole file.
+   */
+  private async writeSandboxEnvValue(sandboxId: string, key: string, value: string): Promise<void> {
+    const existing = (await this.e2b.readFile(sandboxId, '.env')) ?? '';
+    const lines = existing
+      .split('\n')
+      .filter((line) => line.trim() !== '' && !line.startsWith(`${key}=`));
+    lines.push(`${key}=${value}`);
+    await this.e2b.writeFile(sandboxId, '.env', `${lines.join('\n')}\n`);
   }
 }
 

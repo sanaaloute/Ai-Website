@@ -156,6 +156,16 @@ export interface Generation {
   startedAt: string;
   completedAt?: string | null;
   createdAt: string;
+  retryCount?: number;
+  durationMs?: number | null;
+  modelsUsed?: string[] | null;
+}
+
+export interface NodeFailureStat {
+  node: string;
+  attempts: number;
+  failures: number;
+  failureRate: number;
 }
 
 export interface GenerationMetrics {
@@ -165,6 +175,12 @@ export interface GenerationMetrics {
   avgDurationSeconds: number;
   workflowCounts: Record<string, number>;
   dailyTrend: Array<{ date: string; total: number; completed: number; failed: number }>;
+  successRate: { last24h: number | null; last7d: number | null };
+  avgDurationMs: number;
+  p95DurationMs: number;
+  avgTotalTokens: number;
+  retryRate: number;
+  topFailingNodes: NodeFailureStat[];
 }
 
 export interface QueueJob {

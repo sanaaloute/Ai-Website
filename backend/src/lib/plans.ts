@@ -23,6 +23,20 @@ export interface PlanLimits {
   sandboxSecondsPerMonth: number | null;
   /** null = unlimited */
   maxProjects: number | null;
+  /**
+   * Monthly AI token allowance (prompt + completion tokens) summed from
+   * `project_generations.total_tokens`. null = unlimited.
+   */
+  tokensPerMonth: number | null;
+  /**
+   * When true, users running on their own provider keys (BYOK — rows in
+   * `user_provider_keys` for a non-TokenFree provider) are exempt from the
+   * token allowance, because those generations cost the platform nothing.
+   * Attribution is best-effort: `project_generations` does not record which
+   * credential a generation used, so the exemption is based on whether the
+   * user currently has BYOK keys stored.
+   */
+  byokTokensExempt: boolean;
 }
 
 /**
@@ -60,6 +74,15 @@ export const FEATURE_REQUIRED_PLAN: Record<PlanFeature, PlanId> = {
 
 const HOUR = 3600;
 
+/**
+ * Monthly AI token allowances per plan (prompt + completion tokens).
+ * Named constants so finance/product can tune them in one place.
+ */
+export const TRIAL_TOKENS_PER_MONTH = 500_000;
+export const BASIC_TOKENS_PER_MONTH = 5_000_000;
+export const STANDARD_TOKENS_PER_MONTH = 20_000_000;
+export const PRO_TOKENS_PER_MONTH = 80_000_000;
+
 export const PLANS: Record<PlanId, PlanDef> = {
   trial: {
     id: 'trial',
@@ -72,6 +95,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: 3,
       sandboxSecondsPerMonth: 10 * HOUR,
       maxProjects: 1,
+      tokensPerMonth: TRIAL_TOKENS_PER_MONTH,
+      byokTokensExempt: true,
     },
   },
   basic: {
@@ -85,6 +110,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 200 * HOUR,
       maxProjects: 3,
+      tokensPerMonth: BASIC_TOKENS_PER_MONTH,
+      byokTokensExempt: true,
     },
   },
   standard: {
@@ -98,6 +125,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 500 * HOUR,
       maxProjects: null,
+      tokensPerMonth: STANDARD_TOKENS_PER_MONTH,
+      byokTokensExempt: true,
     },
   },
   pro: {
@@ -111,6 +140,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 700 * HOUR,
       maxProjects: null,
+      tokensPerMonth: PRO_TOKENS_PER_MONTH,
+      byokTokensExempt: true,
     },
   },
 };
@@ -138,3 +169,30 @@ export function planHasFeature(plan: PlanId, feature: PlanFeature): boolean {
 
 /** Rank for "is plan X at least plan Y" comparisons. */
 export const PLAN_RANK: Record<PlanId, number> = { trial: 0, basic: 1, standard: 2, pro: 3 };
+
+/**
+ * Rough USD list prices per 1M tokens for the default TokenFree models.
+ * ESTIMATES ONLY — approximate public prices as of mid-2026, not reconciled
+ * against provider invoices; good enough for cost reporting, not for billing.
+ */
+export interface ModelCostPerMTok {
+  prompt: number;
+  completion: number;
+}
+
+export const MODEL_COST_PER_MTOK_USD: Record<string, ModelCostPerMTok> = {
+  'kimi-k2.5': { prompt: 0.6, completion: 2.5 },
+  'qwen-max': { prompt: 1.6, completion: 6.4 },
+};
+
+/** Fallback rates for models missing from MODEL_COST_PER_MTOK_USD. */
+export const DEFAULT_MODEL_COST_PER_MTOK_USD: ModelCostPerMTok = { prompt: 1.0, completion: 4.0 };
+
+/**
+ * Estimate the USD cost of one generation. Reporting utility for Phase 3
+ * billing reports; unknown models use DEFAULT_MODEL_COST_PER_MTOK_USD.
+ */
+export function estimateCostUsd(model: string, promptTokens: number, completionTokens: number): number {
+  const rates = MODEL_COST_PER_MTOK_USD[model] ?? DEFAULT_MODEL_COST_PER_MTOK_USD;
+  return (promptTokens * rates.prompt + completionTokens * rates.completion) / 1_000_000;
+}

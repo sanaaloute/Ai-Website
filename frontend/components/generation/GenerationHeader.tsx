@@ -4,30 +4,16 @@ import { memo, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import BuilderHeader from '@/components/builder/BuilderHeader';
 import { Pencil, Trash2, Save, GitBranch, Cloud, Database, Lock } from 'lucide-react';
-import { useRouter } from '@/i18n/navigation';
-import type { ReadonlyURLSearchParams } from 'next/navigation';
 import type { CloudProjectListItem } from '@/hooks/useCloudProjects';
 import { useSandboxPocketbaseInfo } from '@/hooks/useSandboxPocketbaseInfo';
 import { useEntitlementsStore } from '@/stores/entitlementsStore';
+import { useCloudProjectsStore } from '@/stores/cloudProjectsStore';
+import { useSandboxStore } from '@/stores/sandboxStore';
+import { useWorkspaceUiStore } from '@/stores/workspaceUiStore';
 import type { PlanFeatureId } from '@/lib/api/client';
 
-export interface HeaderWorkspace {
-  sandboxData: { sandboxId: string; url: string; [key: string]: unknown } | null;
-  router: ReturnType<typeof useRouter>;
-  searchParams: ReadonlyURLSearchParams;
-  projectOpeningBusy: boolean;
+export interface GenerationHeaderProps {
   loadCloudProjects: () => Promise<void>;
-  projectMenuOpen: boolean;
-  setProjectMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  cloudProjectsLoading: boolean;
-  cloudProjectsError: string | null;
-  cloudProjects: CloudProjectListItem[];
-  cloudProjectsFetched: boolean;
-  selectedCloudProjectId: string;
-  setSelectedCloudProjectId: React.Dispatch<React.SetStateAction<string>>;
-  currentSessionProjectId: string | null;
-  projectRenameBusyId: string | null;
-  projectDeleteBusyId: string | null;
   openCloudProject: (projectId: string) => Promise<void>;
   openRenameProjectDialog: (project: CloudProjectListItem) => void;
   deleteCloudProject: (project: CloudProjectListItem) => Promise<void>;
@@ -41,53 +27,45 @@ export interface HeaderWorkspace {
     saveReason?: 'manual' | 'auto-generation-success',
     projectNameOverride?: string
   ) => Promise<boolean>;
-  isSavingProject: boolean;
   downloadZip: () => Promise<void>;
-  isDownloadingZip: boolean;
   openGithubPushDialog: () => void;
   integrationReadiness: {
     ready: boolean;
     reasons: string[];
     primaryReason: string | null;
   };
-  integrationBusy: 'github' | 'vercel' | null;
   hostOnVercel: () => Promise<void>;
 }
 
-export interface GenerationHeaderProps {
-  workspace: HeaderWorkspace;
-}
-
-function GenerationHeaderComponent({ workspace }: GenerationHeaderProps) {
+function GenerationHeaderComponent({
+  loadCloudProjects,
+  openCloudProject,
+  openRenameProjectDialog,
+  deleteCloudProject,
+  ensureProjectNameForAction,
+  persistProjectDurably,
+  downloadZip,
+  openGithubPushDialog,
+  integrationReadiness,
+  hostOnVercel,
+}: GenerationHeaderProps) {
   const t = useTranslations('generation');
-  const {
-    sandboxData,
-    projectOpeningBusy,
-    loadCloudProjects,
-    projectMenuOpen,
-    setProjectMenuOpen,
-    cloudProjectsLoading,
-    cloudProjectsError,
-    cloudProjects,
-    cloudProjectsFetched,
-    selectedCloudProjectId,
-    setSelectedCloudProjectId,
-    currentSessionProjectId,
-    projectRenameBusyId,
-    projectDeleteBusyId,
-    openCloudProject,
-    openRenameProjectDialog,
-    deleteCloudProject,
-    ensureProjectNameForAction,
-    persistProjectDurably,
-    isSavingProject,
-    downloadZip,
-    isDownloadingZip,
-    openGithubPushDialog,
-    integrationReadiness,
-    integrationBusy,
-    hostOnVercel,
-  } = workspace;
+  const sandboxData = useSandboxStore((s) => s.sandboxData);
+  const projectOpeningBusy = useCloudProjectsStore((s) => s.projectOpeningBusy);
+  const cloudProjectsLoading = useCloudProjectsStore((s) => s.cloudProjectsLoading);
+  const cloudProjectsError = useCloudProjectsStore((s) => s.cloudProjectsError);
+  const cloudProjects = useCloudProjectsStore((s) => s.cloudProjects);
+  const cloudProjectsFetched = useCloudProjectsStore((s) => s.cloudProjectsFetched);
+  const projectRenameBusyId = useCloudProjectsStore((s) => s.projectRenameBusyId);
+  const projectDeleteBusyId = useCloudProjectsStore((s) => s.projectDeleteBusyId);
+  const projectMenuOpen = useWorkspaceUiStore((s) => s.projectMenuOpen);
+  const setProjectMenuOpen = useWorkspaceUiStore((s) => s.setProjectMenuOpen);
+  const selectedCloudProjectId = useWorkspaceUiStore((s) => s.selectedCloudProjectId);
+  const setSelectedCloudProjectId = useWorkspaceUiStore((s) => s.setSelectedCloudProjectId);
+  const currentSessionProjectId = useWorkspaceUiStore((s) => s.currentSessionProjectId);
+  const isSavingProject = useWorkspaceUiStore((s) => s.isSavingProject);
+  const isDownloadingZip = useWorkspaceUiStore((s) => s.isDownloadingZip);
+  const integrationBusy = useWorkspaceUiStore((s) => s.integrationBusy);
 
   const { info: pocketbaseInfo, loading: pocketbaseLoading } = useSandboxPocketbaseInfo(
     sandboxData?.sandboxId

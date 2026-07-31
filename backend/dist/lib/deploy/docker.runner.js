@@ -121,7 +121,8 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
     async deploy(params) {
         const requestId = `docker-${Date.now()}`;
         const slug = this.sanitize(params.projectName);
-        const domain = (params.customDomain || `${slug}.${(0, env_1.env)().deployBaseDomain}`).replace(/^https?:\/\//, '');
+        const customDomain = (params.customDomain ?? '').replace(/^https?:\/\//, '') || undefined;
+        const domain = customDomain || `${slug}.${(0, env_1.env)().deployBaseDomain}`;
         const container = this.container(slug);
         const image = `aiwebsite/site-${slug}:${Date.now()}`;
         const volume = `${container}-data`;
@@ -167,7 +168,7 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
             if (framework === 'next') {
                 await docker(['volume', 'create', volume]);
             }
-            const runArgs = this.buildRunArgs({ slug, domain, domainUrl, tls, container, volume, image, framework, params });
+            const runArgs = this.buildRunArgs({ slug, domain, customDomain, domainUrl, tls, container, volume, image, framework, params });
             const start = await docker(runArgs, { timeoutMs: 60_000 });
             if (start.code !== 0) {
                 throw new Error(`docker run failed: ${(start.stderr || start.stdout).trim()}`);
@@ -257,9 +258,10 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
         }
     }
     buildRunArgs(args) {
-        const { slug, domain, domainUrl, tls, container, volume, image, framework, params } = args;
+        const { slug, customDomain, domainUrl, tls, container, volume, image, framework, params } = args;
         const network = (0, env_1.env)().siteNetwork;
         const router = `site-${slug}`;
+        const baseDomain = `${slug}.${(0, env_1.env)().deployBaseDomain}`;
         const siteEnv = framework === 'next'
             ? {
                 DATABASE_URL: 'file:./data/dev.db',
@@ -294,7 +296,7 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
             '--label',
             'traefik.enable=true',
             '--label',
-            `traefik.http.routers.${router}.rule=Host(\`${domain}\`)`,
+            `traefik.http.routers.${router}.rule=Host(\`${baseDomain}\`)`,
             '--label',
             `traefik.http.routers.${router}.entrypoints=${tls ? 'websecure' : 'web'}`,
         ];
@@ -305,6 +307,12 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
             out.push('--label', `traefik.http.routers.${router}.tls.certresolver=le`);
         }
         out.push('--label', `traefik.http.services.${router}.loadbalancer.server.port=3000`, '--label', `traefik.docker.network=${network}`);
+        if (customDomain) {
+            out.push('--label', `traefik.http.routers.${router}-custom.rule=Host(\`${customDomain}\`)`, '--label', `traefik.http.routers.${router}-custom.entrypoints=${tls ? 'websecure' : 'web'}`, '--label', `traefik.http.routers.${router}-custom.service=${router}`);
+            if (tls) {
+                out.push('--label', `traefik.http.routers.${router}-custom.tls.certresolver=le`);
+            }
+        }
         for (const [k, v] of Object.entries(siteEnv)) {
             out.push('-e', `${k}=${v}`);
         }

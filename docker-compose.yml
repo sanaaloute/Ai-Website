@@ -50,6 +50,7 @@ services:
       - NODE_ENV=production
       - PORT=4000
       - APP_HOST=0.0.0.0
+      - APP_ROLE=api
       - REDIS_URL=redis://redis:6379/0
       - AGENT_STORE_DIR=/app/.agent_store
     volumes:
@@ -67,6 +68,44 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
+
+  # Background worker: BullMQ agent-job processor + sandbox-renewal cron.
+  # Same image as backend, but skips `prisma migrate deploy` (the backend
+  # service owns migrations) and never binds a port. No container_name so it
+  # scales: `docker compose up -d --scale worker=2`. N replicas share jobs via
+  # the queue; the renewal sweep is singleton-guarded by a Redis lock.
+  worker:
+    image: ai-web-builder-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["node", "dist/main-worker"]
+    env_file:
+      - ./.env
+    environment:
+      - NODE_ENV=production
+      - APP_ROLE=worker
+      - REDIS_URL=redis://redis:6379/0
+      - AGENT_STORE_DIR=/app/.agent_store
+    volumes:
+      - agent_store_data:/app/.agent_store
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # No HTTP port in the worker: dist/main-worker heartbeats into Redis
+      # (worker:heartbeat:{hostname}); the script is healthy while one is < 45s old.
+      test: ["CMD", "node", "scripts/worker-healthcheck.mjs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
     logging: *default-logging
     networks:

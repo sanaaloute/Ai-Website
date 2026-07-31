@@ -23,6 +23,10 @@ import { mapSandboxFilesToGenerationFiles } from '@/lib/generation/pageUtils';
 import { installPackages as apiInstallPackages, renewSandbox } from '@/lib/api/client';
 import { LAST_SAVED_PROJECT_KEY } from '@/lib/generation/constants';
 import { setLastCreatedSandbox } from '@/lib/sandbox/sandboxClientSession';
+import { resetWorkspaceUiStore } from '@/stores/workspaceUiStore';
+import { resetWorkspaceFilesStore } from '@/stores/workspaceFilesStore';
+import { resetSandboxStore } from '@/stores/sandboxStore';
+import { resetCloudProjectsStore } from '@/stores/cloudProjectsStore';
 import type { SandboxData } from '@/hooks/useWorkspaceSandbox';
 import type { CloudProjectListItem } from '@/lib/generation/types';
 import {
@@ -50,7 +54,7 @@ export function useGenerationPage() {
 
   // ── Workspace Hooks ──
   const sandbox = useWorkspaceSandbox();
-  const ui = useWorkspaceUI({ initialLoading: true });
+  const ui = useWorkspaceUI();
   const gen = useGenerationProgress();
   const chat = useWorkspaceChat(sandbox.sandboxData?.sandboxId);
   const preview = usePreviewHealth({
@@ -62,6 +66,19 @@ export function useGenerationPage() {
   });
   const files = useWorkspaceFiles();
   const cloud = useCloudProjects();
+
+  // Workspace state lives in module-level zustand stores so components can
+  // subscribe directly. Reset them when the page unmounts so a client-side
+  // navigation back to /generation starts fresh, exactly like freshly-mounted
+  // useState hooks would.
+  useEffect(() => {
+    return () => {
+      resetWorkspaceUiStore();
+      resetWorkspaceFilesStore();
+      resetSandboxStore();
+      resetCloudProjectsStore();
+    };
+  }, []);
 
   // ── E2B local state (needed by useSandboxActions) ──
   const [e2bSandboxesFetched, setE2bSandboxesFetched] = useState(false);
@@ -636,7 +653,7 @@ export function useGenerationPage() {
       hasAutoFetchedProjectsRef.current = true;
       void cloudActions.loadCloudProjects();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional run-once-on-mount effect; the ref guard makes re-runs a no-op
   }, []);
 
   // ── Jotai Atoms ──
@@ -879,7 +896,7 @@ export function useGenerationPage() {
         timestamp: m.timestamp.getTime(),
         metadata: m.metadata as Record<string, unknown> | undefined,
       }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on message count (see comment above the effect); depending on the array itself would re-map on every streaming update
   }, [chat.chatMessages.length]);
 
   // ── Background sandbox health check ──
@@ -905,7 +922,7 @@ export function useGenerationPage() {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm the interval only when the sandbox id changes; the latest refs/actions are read inside the callbacks
   }, [sandbox.sandboxData?.sandboxId]);
 
   // ── Proactive sandbox renewal (migrate before E2B 1h TTL hits) ──
@@ -966,7 +983,7 @@ export function useGenerationPage() {
     }, CHECK_INTERVAL_MS);
 
     return () => window.clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-arm the interval only when the sandbox id changes; latest values are read via latestSandboxDataRef/onSandboxRenewRef
   }, [sandbox.sandboxData?.sandboxId]);
 
   // ── Catch-up renewal when the tab becomes visible again ──
@@ -998,7 +1015,7 @@ export function useGenerationPage() {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- register the listener once; latest values are read via refs inside the handler
   }, []);
 
   // ── Review max reached handlers ──

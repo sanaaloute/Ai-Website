@@ -23,6 +23,18 @@ export interface GenerationRow {
     startedAt: string;
     completedAt?: string | null;
     createdAt: string;
+    retryCount?: number;
+    durationMs?: number | null;
+    modelsUsed?: string[] | null;
+    promptTokens?: number | null;
+    completionTokens?: number | null;
+    totalTokens?: number | null;
+}
+export interface NodeFailureStat {
+    node: string;
+    attempts: number;
+    failures: number;
+    failureRate: number;
 }
 export declare class AdminAgentService {
     private readonly supabase;
@@ -50,6 +62,15 @@ export declare class AdminAgentService {
             failed: number;
             date: string;
         }[];
+        successRate: {
+            last24h: number | null;
+            last7d: number | null;
+        };
+        avgDurationMs: number;
+        p95DurationMs: number;
+        avgTotalTokens: number;
+        retryRate: number;
+        topFailingNodes: NodeFailureStat[];
     }>;
     getQueueMetrics(): Promise<{
         counts: Record<string, number>;
@@ -75,8 +96,8 @@ export declare class AdminAgentService {
         data: {
             error: string;
             id: string;
-            job_id: string;
             queue: string;
+            job_id: string;
             payload: import(".prisma/client/runtime/client").JsonValue;
             stack: string | null;
             attempts_made: number;
