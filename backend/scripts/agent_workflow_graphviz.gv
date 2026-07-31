@@ -1,0 +1,145 @@
+// LangGraph agentic workflow for AI-Website backend
+digraph AI_Website_Agent_Workflow {
+	bgcolor=white dpi=200 fontname=Helvetica fontsize=32 label="AI-Website Backend LangGraph Agentic Workflow
+22 nodes • conditional routing • retry loops • guardrails • memory" labeljust=c labelloc=t margin=24 nodesep=0.40 overlap=false pack=true packmode="graph" rankdir=TB ranksep=0.70 splines=true
+	node [fontname=Helvetica fontsize=20 margin="0.30,0.18" penwidth=2.8]
+	edge [arrowsize=1.4 fontname=Helvetica fontsize=15 penwidth=2.5]
+	START [label=START color="#37474f" fillcolor="#eceff1" fontsize=18 height=1.0 shape=circle style=filled width=1.0]
+	coordinator [label="coordinator
+(status msg)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	analyzer [label="analyzer
+(intent, scope,
+memory load)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	memory [label="Long / Short-term Memory
+(checkpoints, generation_summary,
+templateDigest, previousFilesWritten)" color="#7b1fa2" fillcolor="#f3e5f5" shape=cylinder style=filled]
+	human [label="Human
+in the loop" color="#2e7d32" fillcolor="#c8e6c9" fontsize=18 height=1.0 shape=doublecircle style=filled width=1.0]
+	routeA [label="routeAfter
+Analyzer" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	designer [label="designer
+(DesignSpec)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	component_selector [label="component_selector
+(shadcn list)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	template_selector [label="template_selector
+(copy template,
+templateDigest)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	database_initializer [label="database_initializer
+(PocketBase)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	routeDB [label="routeAfter
+DatabaseInit" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	planner [label="planner
+(plan + todos)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	pre_flight_validator [label="pre_flight_validator
+(plan guardrails)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	executor [label="executor
+(code tool loop)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	file_state_tracker [label="file_state_tracker
+(manifest)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	routeFST [label="routeAfter
+FileStateTracker" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	type_checker [label="type_checker
+(tsc --noEmit)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	routeTC [label="routeAfter
+TypeChecker" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	reviewer [label="reviewer
+(reviewPassed,
+reviewTodos)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	routeR [label="routeAfter
+Reviewer" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	debugger [label="debugger
+(fix review issues
+/ user bug)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	verification [label="verification
+(parallel QA)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	routeV [label="routeAfter
+Verification" color="#f57f17" fillcolor="#fff9c4" height=1.2 shape=diamond style=filled width=1.6]
+	visual_qa [label="visual_qa
+(screenshots)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	functional_qa [label="functional_qa
+(images + nav)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	a11y_reviewer [label="a11y_reviewer
+(axe-core)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	e2e_test_generator [label="e2e_test_generator
+(LLM tests)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	security_reviewer [label="security_reviewer
+(regex scan)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	increment_retry [label="increment_retry
+(retryCount++)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	answer_generator [label="answer_generator
+(chat answer)" color="#01579b" fillcolor="#e1f5fe" shape=ellipse style="filled,rounded"]
+	finalize [label="finalize
+(npm install,
+preview, summary)" color="#e65100" fillcolor="#fff3e0" shape=box style="filled,rounded"]
+	END [label=END color="#37474f" fillcolor="#eceff1" fontsize=18 height=1.0 shape=circle style=filled width=1.0]
+	START -> coordinator [label=""]
+	coordinator -> analyzer [label=""]
+	template_selector -> database_initializer [label=""]
+	executor -> file_state_tracker [label=""]
+	answer_generator -> finalize [label=""]
+	increment_retry -> executor [label=retry]
+	finalize -> END [label=""]
+	memory -> analyzer [label=load arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> designer [label="" arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> component_selector [label="" arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> template_selector [label=templateDigest arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> executor [label=context arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> reviewer [label="previous issues" arrowhead=none color="#7b1fa2" style=dotted]
+	memory -> verification [label="failure history" arrowhead=none color="#7b1fa2" style=dotted]
+	analyzer -> routeA [label=""]
+	routeA -> answer_generator [label=chat]
+	routeA -> finalize [label=clarification color="#e65100"]
+	routeA -> designer [label=new_app color="#01579b"]
+	routeA -> debugger [label=debug color="#01579b"]
+	routeA -> database_initializer [label="db-backed edit" color="#01579b"]
+	routeA -> executor [label="surgical edit
+/ review_fix" color="#01579b"]
+	designer -> component_selector [label=""]
+	component_selector -> template_selector [label=""]
+	template_selector -> database_initializer [label=""]
+	database_initializer -> routeDB [label=""]
+	routeDB -> planner [label=new_app]
+	routeDB -> executor [label=edit]
+	planner -> pre_flight_validator [label=""]
+	pre_flight_validator -> executor [label=""]
+	executor -> file_state_tracker [label=""]
+	file_state_tracker -> routeFST [label=""]
+	routeFST -> type_checker [label="all done"]
+	routeFST -> executor [label="not done
+(loop ≤ 3)" color="#e65100" constraint=false style=dashed]
+	routeFST -> reviewer [label="error / loop cap" color="#d32f2f"]
+	type_checker -> routeTC [label=""]
+	routeTC -> reviewer [label=passed]
+	routeTC -> executor [label=failed color="#e65100" constraint=false style=dashed]
+	reviewer -> routeR [label=""]
+	routeR -> verification [label=passed color="#2e7d32"]
+	routeR -> debugger [label="failed
+retry ≤ 3" color="#e65100" constraint=false style=dashed]
+	routeR -> finalize [label="max retries" color="#d32f2f"]
+	reviewer -> human [label="review_max
+reached" arrowhead=none color="#2e7d32" constraint=false dir=none style=dashed]
+	debugger -> reviewer [label="fix & return" color="#e65100" constraint=false style=dashed]
+	verification -> routeV [label=""]
+	routeV -> finalize [label="no issues" color="#2e7d32"]
+	routeV -> increment_retry [label="issues
+retry ≤ 3" color="#e65100" style=dashed]
+	routeV -> finalize [label="max retries" color="#d32f2f"]
+	increment_retry -> executor [label=retry color="#e65100" constraint=false style=dashed]
+	subgraph cluster_verification {
+		node [style="filled,rounded"]
+		bgcolor="#faf5ff" color="#7b1fa2" label="Verification QA substages (parallel)" style=rounded
+		verification -> visual_qa [color="#7b1fa2" style=dashed]
+		visual_qa -> functional_qa [color="#7b1fa2" style=invis]
+		functional_qa -> a11y_reviewer [color="#7b1fa2" style=invis]
+		a11y_reviewer -> e2e_test_generator [color="#7b1fa2" style=invis]
+		e2e_test_generator -> security_reviewer [color="#7b1fa2" style=invis]
+		security_reviewer -> verification [arrowhead=none color="#7b1fa2" style=dashed]
+	}
+	legend [label="Legend\n  LLM node (ellipse)    Tool node (box)    Router (diamond)\n  Memory (cylinder)    Human (double circle)    External API (hexagon)\n\nExternal Services\n  LLM Providers: TokenFree / OpenAI / Groq / OpenRouter / Ollama / Kie\n  E2B Sandbox (Vite + PocketBase)    Supabase PostgreSQL (checkpoints + memories)\n  Context7 Docs    shadcn/ui Registry\n\nGuardrails & Limits\n  Node retries: max 3 per node    Review loop: 3    Verification loop: 3\n  Executor loop: 3    Tool attempts: 3 (deterministic fail-fast)\n  Recursion limit: 50    Job timeout: 30 min    Stream idle/total: 2/20 min\n  Rate limit: 2 concurrent / 10 per min    Atomic snapshot before every generation\n\nMemory\n  Short-term: Redis, live Sandbox map, graph state\n  Long-term: Supabase checkpoints, agent_memories, .agent_store snapshots" color="#37474f" fillcolor="#ffffff" fixedsize=false fontname=Helvetica fontsize=14 height=3.2 penwidth=2 shape=box style="rounded,filled" width=8]
+	subgraph cluster_legend {
+		margin=0 rank=max style=invis
+		legend
+	}
+	END -> legend [style=invis weight=20]
+	finalize -> legend [style=invis weight=20]
+}

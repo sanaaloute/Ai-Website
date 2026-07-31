@@ -1,0 +1,774 @@
+{
+  "metadata": {
+    "project": "AI-Website Backend Agentic Workflow",
+    "graph_framework": "LangGraph (@langchain/langgraph)",
+    "graph_file": "backend/src/modules/agent/graph.ts",
+    "state_file": "backend/src/modules/agent/state.ts",
+    "generated_at": "2026-07-23",
+    "note": "Auto-generated from static analysis of backend/src/modules/agent and related infrastructure files. Items marked with ⚠ Inferred are not directly visible in source code but are conservatively inferred from context, naming, or documentation."
+  },
+  "nodes": [
+    {
+      "name": "START",
+      "type": "terminal",
+      "file": null,
+      "purpose": "LangGraph entry point.",
+      "llm": false,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "coordinator",
+      "type": "deterministic",
+      "file": "backend/src/modules/agent/nodes/coordinator.node.ts",
+      "purpose": "Produces a human-readable status message based on the current workflow and retry state.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "analyzer",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/analyzer.node.ts",
+      "purpose": "Classifies user intent, selects category/type, extracts scope and relevant files, and decides if clarification is needed. Loads generation_summary memories.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": true,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "designer",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/designer.node.ts",
+      "purpose": "Generates a structured DesignSpec and starts a parallel template copy for new_app workflows.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "component_selector",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/component-selector.node.ts",
+      "purpose": "Selects the shadcn/ui components to install for the chosen design/category.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "template_selector",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/template-selector.node.ts",
+      "purpose": "Copies the chosen template into the sandbox, pre-installs shadcn components, captures templateDigest, and configures PocketBase.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": true,
+      "human": false,
+      "api": true,
+      "api_name": "E2B, shadcn Registry"
+    },
+    {
+      "name": "database_initializer",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/database-initializer.node.ts",
+      "purpose": "Verifies and seeds PocketBase collections for the selected category.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B PocketBase"
+    },
+    {
+      "name": "planner",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/planner.node.ts",
+      "purpose": "Converts analyzer output into a concrete plan: summary, steps, design notes, new files, and todos.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "pre_flight_validator",
+      "type": "llm+deterministic",
+      "file": "backend/src/modules/agent/nodes/pre-flight-validator.node.ts",
+      "purpose": "Validates the plan for forbidden paths/shell patterns and uses an LLM to correct the plan; always forwards to executor.",
+      "llm": true,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "executor",
+      "type": "llm+tool",
+      "file": "backend/src/modules/agent/nodes/executor.node.ts",
+      "purpose": "Main code-writing agent. Runs a tool loop to read/write files, install packages, and complete todos.",
+      "llm": true,
+      "tool": true,
+      "router": false,
+      "memory": true,
+      "human": false,
+      "api": true,
+      "api_name": "LLM Providers, E2B"
+    },
+    {
+      "name": "file_state_tracker",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/file-state-tracker.node.ts",
+      "purpose": "Writes a .agent_state/file_manifest.json manifest tracking changed files and protected paths.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "type_checker",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/type-checker.node.ts",
+      "purpose": "Runs npx tsc --noEmit inside the sandbox and reports pass/fail.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B"
+    },
+    {
+      "name": "reviewer",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/reviewer.node.ts",
+      "purpose": "Reviews all files written by the executor and returns a pass/fail verdict plus fix todos. Includes a deterministic scaffold guard.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": true,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "debugger",
+      "type": "llm+tool",
+      "file": "backend/src/modules/agent/nodes/debugger.node.ts",
+      "purpose": "Fixes reviewer-reported issues or user-reported bugs with the smallest possible change.",
+      "llm": true,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "verification",
+      "type": "llm+tool",
+      "file": "backend/src/modules/agent/nodes/verification.node.ts",
+      "purpose": "Orchestrates parallel QA substages: visual, functional, a11y, e2e, security.",
+      "llm": true,
+      "tool": true,
+      "router": false,
+      "memory": true,
+      "human": false,
+      "api": true,
+      "api_name": "E2B, LLM for e2e_test_generator"
+    },
+    {
+      "name": "visual_qa",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/visual-qa.node.ts",
+      "purpose": "Playwright screenshots and smoke tests per route.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B, Playwright"
+    },
+    {
+      "name": "functional_qa",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/functional-qa.node.ts",
+      "purpose": "Playwright checks for image loading and list-to-detail navigation.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B, Playwright"
+    },
+    {
+      "name": "a11y_reviewer",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/a11y-reviewer.node.ts",
+      "purpose": "axe-core accessibility audit per route.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B, Playwright, axe-core"
+    },
+    {
+      "name": "e2e_test_generator",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/e2e-test-generator.node.ts",
+      "purpose": "Generates and runs a Playwright TypeScript spec for the generated site.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "LLM Providers, Playwright"
+    },
+    {
+      "name": "security_reviewer",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/security-reviewer.node.ts",
+      "purpose": "Regex scan for dangerous APIs and hardcoded secrets.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B"
+    },
+    {
+      "name": "answer_generator",
+      "type": "llm",
+      "file": "backend/src/modules/agent/nodes/answer-generator.node.ts",
+      "purpose": "Answers a user question about the existing codebase without editing files.",
+      "llm": true,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "increment_retry",
+      "type": "deterministic",
+      "file": "backend/src/modules/agent/nodes/increment-retry.node.ts",
+      "purpose": "Bumps retryCount before routing verification loop back to executor.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    },
+    {
+      "name": "finalize",
+      "type": "tool",
+      "file": "backend/src/modules/agent/nodes/finalize.node.ts",
+      "purpose": "Runs npm install if needed, ensures the preview server is running, and returns previewUrl + summary.",
+      "llm": false,
+      "tool": true,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": true,
+      "api_name": "E2B"
+    },
+    {
+      "name": "END",
+      "type": "terminal",
+      "file": null,
+      "purpose": "LangGraph terminal state.",
+      "llm": false,
+      "tool": false,
+      "router": false,
+      "memory": false,
+      "human": false,
+      "api": false
+    }
+  ],
+  "edges": [
+    { "source": "START", "target": "coordinator", "type": "static", "label": "" },
+    { "source": "coordinator", "target": "analyzer", "type": "static", "label": "" },
+    { "source": "template_selector", "target": "database_initializer", "type": "static", "label": "" },
+    { "source": "executor", "target": "file_state_tracker", "type": "static", "label": "" },
+    { "source": "answer_generator", "target": "finalize", "type": "static", "label": "" },
+    { "source": "finalize", "target": "END", "type": "static", "label": "" },
+    { "source": "increment_retry", "target": "executor", "type": "static", "label": "" }
+  ],
+  "conditional_edges": [
+    {
+      "source": "analyzer",
+      "router": "routeAfterAnalyzer",
+      "targets": [
+        { "target": "finalize", "condition": "workflow === 'review_fix'" },
+        { "target": "finalize", "condition": "needsClarification === true" },
+        { "target": "answer_generator", "condition": "workflow === 'chat'" },
+        { "target": "designer", "condition": "workflow === 'new_app'" },
+        { "target": "debugger", "condition": "workflow === 'debug'" },
+        { "target": "database_initializer", "condition": "needsIntegration truthy" },
+        { "target": "executor", "condition": "default (surgical edit / review_fix)" }
+      ]
+    },
+    {
+      "source": "designer",
+      "router": "routeAfterDesigner",
+      "targets": [{ "target": "component_selector", "condition": "always" }]
+    },
+    {
+      "source": "component_selector",
+      "router": "routeAfterComponentSelector",
+      "targets": [{ "target": "template_selector", "condition": "always" }]
+    },
+    {
+      "source": "database_initializer",
+      "router": "routeAfterDatabaseInitializer",
+      "targets": [
+        { "target": "planner", "condition": "workflow === 'new_app'" },
+        { "target": "executor", "condition": "default (edit)" }
+      ]
+    },
+    {
+      "source": "planner",
+      "router": "routeAfterPlanner",
+      "targets": [{ "target": "pre_flight_validator", "condition": "always" }]
+    },
+    {
+      "source": "pre_flight_validator",
+      "router": "routeAfterPreFlightValidator",
+      "targets": [{ "target": "executor", "condition": "always" }]
+    },
+    {
+      "source": "debugger",
+      "router": "routeAfterDebugger",
+      "targets": [{ "target": "reviewer", "condition": "always" }]
+    },
+    {
+      "source": "file_state_tracker",
+      "router": "routeAfterFileStateTracker",
+      "targets": [
+        { "target": "reviewer", "condition": "state.error" },
+        { "target": "reviewer", "condition": "executorLoopCount >= 3" },
+        { "target": "type_checker", "condition": "all todos completed" },
+        { "target": "executor", "condition": "default (todos pending)" }
+      ]
+    },
+    {
+      "source": "type_checker",
+      "router": "routeAfterTypeChecker",
+      "targets": [
+        { "target": "executor", "condition": "typeCheckPassed === false" },
+        { "target": "reviewer", "condition": "default (passed)" }
+      ]
+    },
+    {
+      "source": "reviewer",
+      "router": "routeAfterReviewer",
+      "targets": [
+        { "target": "verification", "condition": "reviewPassed === true" },
+        { "target": "debugger", "condition": "reviewPassed === false && reviewRetryCount < MAX_REVIEW_RETRIES" },
+        { "target": "finalize", "condition": "reviewPassed === false && reviewRetryCount >= MAX_REVIEW_RETRIES" }
+      ]
+    },
+    {
+      "source": "verification",
+      "router": "routeAfterVerification",
+      "targets": [
+        { "target": "finalize", "condition": "no issues" },
+        { "target": "increment_retry", "condition": "hasIssues && retryCount < MAX_VERIFICATION_RETRIES" },
+        { "target": "finalize", "condition": "hasIssues && retryCount >= MAX_VERIFICATION_RETRIES" }
+      ]
+    }
+  ],
+  "loops": [
+    {
+      "name": "execution_loop",
+      "path": ["executor", "file_state_tracker", "executor"],
+      "exit_condition": "all todos completed OR state.error OR executorLoopCount >= 3",
+      "budget_field": "executorLoopCount"
+    },
+    {
+      "name": "type_check_fix_loop",
+      "path": ["executor", "file_state_tracker", "type_checker", "executor"],
+      "exit_condition": "typeCheckPassed === true",
+      "budget_field": "executorLoopCount"
+    },
+    {
+      "name": "review_fix_loop",
+      "path": ["reviewer", "debugger", "reviewer"],
+      "exit_condition": "reviewPassed === true OR reviewRetryCount >= MAX_REVIEW_RETRIES",
+      "budget_field": "reviewRetryCount",
+      "max_budget": 3
+    },
+    {
+      "name": "verification_fix_loop",
+      "path": ["reviewer", "verification", "increment_retry", "executor", "file_state_tracker", "type_checker", "reviewer"],
+      "exit_condition": "no QA issues OR retryCount >= MAX_VERIFICATION_RETRIES",
+      "budget_field": "retryCount",
+      "max_budget": 3
+    }
+  ],
+  "retry_policies": [
+    {
+      "name": "wrapNode_retry",
+      "layer": "graph_node",
+      "file": "backend/src/modules/agent/graph.ts",
+      "max_attempts": { "env": "AGENT_MAX_NODE_ATTEMPTS", "default": 3 },
+      "backoff": "linear: 1000 * attempt ms",
+      "retries_on": ["node_exception", "node_returns_error_string"],
+      "does_not_retry_on": ["cancellation"]
+    },
+    {
+      "name": "executeToolCall_retry",
+      "layer": "tool",
+      "file": "backend/src/modules/agent/tools/tool-executor.ts",
+      "max_attempts": 3,
+      "backoff": "linear: 500 * attempt ms",
+      "retries_on": ["transient_tool_errors"],
+      "does_not_retry_on": ["DeterministicToolError", "cancellation"]
+    },
+    {
+      "name": "llm_failover",
+      "layer": "llm_gateway",
+      "file": "backend/src/lib/ai-gateway.service.ts",
+      "max_attempts": "provider/model sequence length",
+      "backoff": "500 ms * index on 503/429",
+      "retries_on": ["network_error", "idle_timeout", "total_timeout"],
+      "does_not_retry_on": ["cancellation"]
+    },
+    {
+      "name": "bullmq_job_retry",
+      "layer": "queue",
+      "file": "backend/src/modules/agent/agent.processor.ts",
+      "max_attempts": 2,
+      "backoff": "exponential: 5000 ms",
+      "retries_on": ["job_timeout", "unhandled_graph_error"],
+      "resumes_from_checkpoint": true
+    },
+    {
+      "name": "review_loop_budget",
+      "layer": "graph_loop",
+      "file": "backend/src/modules/agent/state.ts",
+      "max_attempts": 3,
+      "budget_field": "reviewRetryCount"
+    },
+    {
+      "name": "verification_loop_budget",
+      "layer": "graph_loop",
+      "file": "backend/src/modules/agent/state.ts",
+      "max_attempts": 3,
+      "budget_field": "retryCount"
+    }
+  ],
+  "state_schema": {
+    "input_identity": [
+      { "field": "prompt", "type": "PromptContent", "purpose": "User's current request" },
+      { "field": "sandboxId", "type": "string", "purpose": "E2B sandbox identifier" },
+      { "field": "projectId", "type": "string | undefined", "purpose": "Project identifier" },
+      { "field": "userId", "type": "string | undefined", "purpose": "User identifier" },
+      { "field": "chatHistory", "type": "ChatMessage[]", "purpose": "Previous chat turns" },
+      { "field": "aiCredentials", "type": "AiCredential[]", "purpose": "Resolved LLM API keys" }
+    ],
+    "workflow_category": [
+      { "field": "workflow", "type": "'new_app' | 'edit' | 'debug' | 'chat' | 'review_fix' | undefined", "purpose": "Current workflow branch" },
+      { "field": "websiteCategory", "type": "string | undefined", "purpose": "Selected template category" },
+      { "field": "websiteType", "type": "string | undefined", "purpose": "Site type" },
+      { "field": "templateId", "type": "string | undefined", "purpose": "Selected template id" },
+      { "field": "templateLoaded", "type": "boolean | undefined", "purpose": "Whether template was copied" }
+    ],
+    "integrations": [
+      { "field": "needsIntegration", "type": "string | null | undefined", "purpose": "Integration need (e.g., pocketbase)" },
+      { "field": "userPocketbaseConnected", "type": "boolean | undefined", "purpose": "User PocketBase connection flag" },
+      { "field": "dbSchemaTemplate", "type": "Record<string, unknown> | undefined", "purpose": "PocketBase schema template" },
+      { "field": "templateDigest", "type": "Record<string, string> | undefined", "purpose": "Cached key template files for executor" }
+    ],
+    "design_database": [
+      { "field": "designSpec", "type": "DesignSpec | undefined", "purpose": "Structured design system" },
+      { "field": "databaseStatus", "type": "DatabaseStatus | undefined", "purpose": "PocketBase verification/seeding result" },
+      { "field": "databaseReady", "type": "boolean | undefined", "purpose": "Whether PocketBase is ready" }
+    ],
+    "orchestration": [
+      { "field": "retryCount", "type": "number", "purpose": "Verification → executor retry budget" },
+      { "field": "reviewRetryCount", "type": "number", "purpose": "Reviewer → debugger retry budget" },
+      { "field": "executorLoopCount", "type": "number", "purpose": "Number of executor passes" },
+      { "field": "lastVerificationStage", "type": "string | undefined", "purpose": "Last failing QA sub-stage" },
+      { "field": "verificationFailures", "type": "string[] | undefined", "purpose": "Capped failure history (last 20)" },
+      { "field": "needsClarification", "type": "boolean | undefined", "purpose": "Analyzer needs clarification" },
+      { "field": "clarificationQuestions", "type": "string[] | undefined", "purpose": "Questions to ask user" },
+      { "field": "previewHealthy", "type": "boolean | undefined", "purpose": "Preview server health" },
+      { "field": "routesSource", "type": "string | undefined", "purpose": "Cached routes.ts content" }
+    ],
+    "analyzer_output": [
+      { "field": "intent", "type": "string | undefined", "purpose": "Classified intent" },
+      { "field": "scope", "type": "string | undefined", "purpose": "Summarized scope" },
+      { "field": "relevantFiles", "type": "string[] | undefined", "purpose": "Files identified by analyzer" },
+      { "field": "bugErrorType", "type": "string | undefined", "purpose": "Categorized bug type" },
+      { "field": "bugAffectedFiles", "type": "string[] | undefined", "purpose": "Files implicated by bug fix" },
+      { "field": "bugRootCause", "type": "string | undefined", "purpose": "Root cause explanation" }
+    ],
+    "planner_output": [
+      { "field": "planSummary", "type": "string | undefined", "purpose": "High-level plan summary" },
+      { "field": "planSteps", "type": "string[] | undefined", "purpose": "Concrete plan steps" },
+      { "field": "planDesign", "type": "string | undefined", "purpose": "Design notes from planner" },
+      { "field": "planNewFiles", "type": "string[] | undefined", "purpose": "New files to create" },
+      { "field": "todos", "type": "TodoItem[] | undefined", "purpose": "Current task list" },
+      { "field": "planValid", "type": "boolean | undefined", "purpose": "Pre-flight validation result" },
+      { "field": "planErrors", "type": "string[] | undefined", "purpose": "Plan validation errors" },
+      { "field": "planWarnings", "type": "string[] | undefined", "purpose": "Plan validation warnings" }
+    ],
+    "execution": [
+      { "field": "filesWritten", "type": "FileWritten[] | undefined", "purpose": "Files changed by executor/debugger" },
+      { "field": "packagesInstalled", "type": "string[] | undefined", "purpose": "Packages successfully installed" },
+      { "field": "packagesToInstall", "type": "string[] | undefined", "purpose": "Packages requested by planner" },
+      { "field": "packagesFailed", "type": "PackageFailure[] | undefined", "purpose": "Failed package installs" },
+      { "field": "componentsToInstall", "type": "string[] | undefined", "purpose": "shadcn components to install" }
+    ],
+    "type_check": [
+      { "field": "typeCheckPassed", "type": "boolean | undefined", "purpose": "Result of tsc --noEmit" },
+      { "field": "typeCheckErrors", "type": "string[] | undefined", "purpose": "TypeScript errors" }
+    ],
+    "review_verification": [
+      { "field": "visualIssues", "type": "string[] | undefined", "purpose": "Visual QA issues" },
+      { "field": "functionalIssues", "type": "string[] | undefined", "purpose": "Functional QA issues" },
+      { "field": "a11yIssues", "type": "string[] | undefined", "purpose": "Accessibility issues" },
+      { "field": "e2eFailures", "type": "string[] | undefined", "purpose": "E2E test failures" },
+      { "field": "e2eTestsWritten", "type": "string[] | undefined", "purpose": "Generated E2E spec paths" },
+      { "field": "securityIssues", "type": "string[] | undefined", "purpose": "Security audit issues" },
+      { "field": "screenshots", "type": "Array<{path, route}> | undefined", "purpose": "Screenshot paths" },
+      { "field": "reviewPassed", "type": "boolean | undefined", "purpose": "Reviewer pass/fail verdict" },
+      { "field": "reviewIssues", "type": "string[] | undefined", "purpose": "Reviewer issues" },
+      { "field": "reviewSuggestions", "type": "string[] | undefined", "purpose": "Reviewer suggestions" },
+      { "field": "reviewTodos", "type": "TodoItem[] | undefined", "purpose": "Fix todos from reviewer" }
+    ],
+    "debug_chat_final": [
+      { "field": "debugFixed", "type": "boolean | undefined", "purpose": "Debugger believes fixed" },
+      { "field": "debugRemainingErrors", "type": "string[] | undefined", "purpose": "Errors remaining after debug" },
+      { "field": "chatAnswer", "type": "string | undefined", "purpose": "Generated chat answer" },
+      { "field": "previewUrl", "type": "string | undefined", "purpose": "Final preview URL" },
+      { "field": "summary", "type": "string | undefined", "purpose": "Final user-facing summary" },
+      { "field": "error", "type": "string | undefined", "purpose": "Hard error / failure message" }
+    ],
+    "streaming_messaging": [
+      { "field": "messages", "type": "ChatMessage[] (reducer: concat)", "purpose": "Accumulated assistant/status messages" }
+    ]
+  },
+  "tools": {
+    "filesystem": [
+      { "name": "read_file", "mutates": false, "purpose": "Read file contents with optional line range" },
+      { "name": "write_file", "mutates": true, "purpose": "Create/overwrite file; auto-converts JSX/JS to TSX/TS; updates manifest" },
+      { "name": "edit_file", "mutates": true, "purpose": "Apply edits using anchors; runs tsc and reverts on syntax error" },
+      { "name": "search_replace", "mutates": true, "purpose": "Replace unique string occurrence; runs tsc after edit" },
+      { "name": "list_files", "mutates": false, "purpose": "List files in workspace" },
+      { "name": "delete_file", "mutates": true, "purpose": "Delete file/directory; updates manifest" },
+      { "name": "copy_file", "mutates": true, "purpose": "Duplicate file" },
+      { "name": "rename_file", "mutates": true, "purpose": "Move/rename file; updates manifest" }
+    ],
+    "search_web": [
+      { "name": "grep", "mutates": false, "purpose": "Regex search via grep in workspace" },
+      { "name": "code_search", "mutates": false, "purpose": "Keyword search scoring by relevance" },
+      { "name": "web_search", "mutates": false, "purpose": "DuckDuckGo HTML search" },
+      { "name": "web_crawl", "mutates": false, "purpose": "Fetch URL and strip HTML" }
+    ],
+    "build_package": [
+      { "name": "run_type_checks", "mutates": false, "purpose": "Run npx tsc --noEmit" },
+      { "name": "add_dependency", "mutates": true, "purpose": "Add npm package to package.json" },
+      { "name": "run_command", "mutates": "depends", "purpose": "Arbitrary shell command in sandbox" }
+    ],
+    "preview_log": [
+      { "name": "fetch_preview", "mutates": false, "purpose": "Fetch rendered HTML from preview URL" },
+      { "name": "read_logs", "mutates": false, "purpose": "Read Vite logs" }
+    ],
+    "database_integration": [
+      { "name": "setup_pocketbase", "mutates": false, "purpose": "Inspect PocketBase URL/collections/records" },
+      { "name": "execute_sql", "mutates": false, "purpose": "Stage a SQL query for Supabase (does not execute)" },
+      { "name": "get_supabase_project_info", "mutates": false, "purpose": "Return project ID/org slug only" },
+      { "name": "get_supabase_table_schema", "mutates": false, "purpose": "Report which table a query would target" },
+      { "name": "add_integration", "mutates": false, "purpose": "Display Supabase integration prompt" }
+    ],
+    "project_state": [
+      { "name": "save_project", "mutates": true, "purpose": "Snapshot code files to local SQLite .agent_store" },
+      { "name": "update_todos", "mutates": true, "purpose": "Update in-memory todos list with no-shrink rule" },
+      { "name": "query_manifest", "mutates": false, "purpose": "Query file manifest status and changed files" }
+    ],
+    "mcp_docs": [
+      { "name": "docs_context7_resolve_library", "mutates": false, "purpose": "Resolve library name to Context7 ID" },
+      { "name": "docs_context7_query", "mutates": false, "purpose": "Fetch docs for a Context7 library ID" },
+      { "name": "docs_*", "mutates": false, "purpose": "Framework shortcuts (react, vite, node, pocketbase, playwright, shadcn, tailwind, framer_motion, zod, react_hook_form, supabase_js, stripe)", "inferred": "⚠ Inferred: exact list consolidated from DocsMcpServerService" }
+    ],
+    "mcp_shadcn": [
+      { "name": "shadcn_search", "mutates": false, "purpose": "Search shadcn/ui registry" },
+      { "name": "shadcn_view", "mutates": false, "purpose": "View registry item details" },
+      { "name": "shadcn_install", "mutates": true, "purpose": "Install component via npx shadcn@latest add (removed from agent tool sets; used deterministically by template_selector)" },
+      { "name": "shadcn_init", "mutates": true, "purpose": "Initialize shadcn/ui in sandbox (removed from agent tool sets)" }
+    ]
+  },
+  "models": {
+    "providers": [
+      { "name": "tokenfree", "base_url": "https://www.tokenfree.com/v1", "default_models": ["kimi-k2.5", "qwen-max"] },
+      { "name": "openai", "base_url": "https://api.openai.com/v1", "default_models": ["gpt-4.1", "gpt-4.1-mini"] },
+      { "name": "openrouter", "base_url": "https://openrouter.ai/api/v1", "default_models": ["openai/gpt-4.1", "google/gemini-2.0-flash-001"] },
+      { "name": "groq", "base_url": "https://api.groq.com/openai/v1", "default_models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] },
+      { "name": "ollama_cloud", "base_url": "https://ollama.com/v1", "default_models": ["gpt-oss:120b-cloud", "qwen3-coder:480b-cloud"] },
+      { "name": "kie_ai", "base_url": "https://api.kie.ai/api/v1", "default_models": ["gpt-4o"] }
+    ],
+    "roles": [
+      { "role": "reasoning", "default_model": "kimi-k2.5", "temperature": 0.3, "nodes": ["coordinator", "analyzer", "designer", "component_selector", "planner", "pre_flight_validator", "answer_generator"] },
+      { "role": "code", "default_model": "kimi-k2.5", "temperature": 0.3, "nodes": ["executor", "debugger", "e2e_test_generator", "database_initializer", "type_checker"] },
+      { "role": "review", "default_model": "kimi-k2.5", "temperature": 0.2, "nodes": ["reviewer", "visual_qa", "functional_qa", "a11y_reviewer", "security_reviewer"] },
+      { "role": "fast", "default_model": "qwen-max", "temperature": 0.7, "nodes": ["design_tokens"], "inferred": "⚠ Inferred: design_tokens is not a graph node; role is defined in model-resolver" }
+    ]
+  },
+  "memory": {
+    "short_term": [
+      { "store": "Redis", "purpose": "BullMQ jobs, cancellation flags, job event pub/sub, rate-limit counters, sandbox metadata, session cache", "ttl": "job/session scoped (1 min - 24 h)" },
+      { "store": "In-process LRU Map", "purpose": "Live E2B Sandbox objects", "ttl": "process lifetime" },
+      { "store": "Graph state", "purpose": "messages, todos, filesWritten, verificationFailures (last 20), previousFilesWritten (last 50)", "ttl": "run lifetime" },
+      { "store": "AgentContext", "purpose": "SandboxProvider, FileManifest, CallbackStreamWriter, todos per tool loop", "ttl": "node lifetime" }
+    ],
+    "long_term": [
+      { "store": "Supabase PostgreSQL agent_checkpoints", "purpose": "LangGraph checkpoints (serialized base64 blobs)", "ttl": "persistent; pruned to last 20 per thread" },
+      { "store": "Supabase PostgreSQL agent_writes", "purpose": "LangGraph pending writes", "ttl": "persistent" },
+      { "store": "Supabase PostgreSQL project_generations", "purpose": "Audit log of every generation run", "ttl": "persistent" },
+      { "store": "Supabase PostgreSQL agent_memories", "purpose": "generation_summary per (user_id, project_id)", "ttl": "persistent" },
+      { "store": "Local .agent_store JSON", "purpose": "save_project tool snapshots", "ttl": "persistent" },
+      { "store": "E2B sandbox filesystem", "purpose": "Generated code, node_modules, Vite preview, PocketBase data", "ttl": "sandbox lifetime (1 h Hobby)" }
+    ]
+  },
+  "external_services": [
+    { "name": "E2B", "purpose": "Remote sandbox for code generation, filesystem, command execution, preview, PocketBase hosting", "required": true, "env": "E2B_API_KEY" },
+    { "name": "Supabase PostgreSQL", "purpose": "User/project/auth/billing data, LangGraph checkpoints, memories, generation logs", "required": true, "env": ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"] },
+    { "name": "Redis", "purpose": "BullMQ, rate limits, sessions, cancellation, event pub/sub, sandbox state", "required": true, "env": "REDIS_URL" },
+    { "name": "TokenFree API", "purpose": "Default LLM gateway", "required": false, "env": ["AI_BASE_URL", "AI_API_KEY"] },
+    { "name": "OpenAI API", "purpose": "Optional LLM provider", "required": false, "inferred": "⚠ Inferred: user-provider keys only" },
+    { "name": "OpenRouter", "purpose": "Optional LLM provider", "required": false, "inferred": "⚠ Inferred: user-provider keys only" },
+    { "name": "Groq", "purpose": "Optional LLM provider", "required": false, "inferred": "⚠ Inferred: user-provider keys only" },
+    { "name": "Ollama Cloud", "purpose": "Optional LLM provider", "required": false, "inferred": "⚠ Inferred: user-provider keys only" },
+    { "name": "Kie AI", "purpose": "Optional LLM provider", "required": false, "inferred": "⚠ Inferred: user-provider keys only" },
+    { "name": "Context7", "purpose": "Documentation retrieval for MCP docs tools", "required": false, "env": "CONTEXT7_API_KEY" },
+    { "name": "shadcn/ui Registry", "purpose": "Component registry search and installation", "required": false },
+    { "name": "Paddle", "purpose": "Billing/checkout/webhooks", "required": false, "env": ["PADDLE_API_KEY", "PADDLE_WEBHOOK_SECRET"] },
+    { "name": "Vercel", "purpose": "Managed deployments", "required": false, "env": "VERCEL_TOKEN" },
+    { "name": "GitHub", "purpose": "OAuth and template repository access", "required": false, "env": ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_TOKEN"] }
+  ],
+  "stores": [
+    { "name": "Redis", "type": "key-value / pub-sub / queue", "used_by": ["BullMQ", "RateLimitService", "AgentJobService", "SandboxStateService"] },
+    { "name": "Supabase PostgreSQL", "type": "relational", "used_by": ["AgentPersistenceService", "SupabaseService", "ProviderKeysService"] },
+    { "name": "Local SQLite / JSON", "type": "filesystem", "used_by": ["save_project tool / .agent_store"] },
+    { "name": "E2B Sandbox Filesystem", "type": "remote filesystem", "used_by": ["E2BService", "SandboxProvider"] }
+  ],
+  "checkpointers": [
+    {
+      "name": "AgentPersistenceService",
+      "type": "BaseCheckpointSaver",
+      "implementation": "Custom Supabase-backed checkpointer",
+      "tables": ["agent_checkpoints", "agent_writes"],
+      "notes": "Strips file contents from checkpoints before persistence; keeps last 20 checkpoints per thread."
+    }
+  ],
+  "config": {
+    "ai_models": {
+      "AI_ALLOWED_MODELS": "kimi-k2.5,qwen-max",
+      "AI_DEFAULT_MODEL": "qwen-max",
+      "AI_MODEL_REASONING": "kimi-k2.5",
+      "AI_MODEL_CODE": "kimi-k2.5",
+      "AI_MODEL_REVIEW": "kimi-k2.5",
+      "AI_MODEL_FAST": "qwen-max"
+    },
+    "temperatures": {
+      "AI_TEMP_REASONING": 0.3,
+      "AI_TEMP_CODE": 0.3,
+      "AI_TEMP_REVIEW": 0.2,
+      "AI_TEMP_FAST": 0.7
+    },
+    "timeouts": {
+      "AI_STREAM_IDLE_TIMEOUT_MS": 120000,
+      "AI_STREAM_TOTAL_TIMEOUT_MS": 1200000,
+      "AGENT_JOB_TIMEOUT_MS": 1800000
+    },
+    "limits": {
+      "AGENT_MAX_NODE_ATTEMPTS": 3,
+      "AGENT_RECURSION_LIMIT": 50,
+      "AGENT_WORKER_CONCURRENCY": 4,
+      "AGENT_MAX_CONCURRENT_GENERATIONS": 2,
+      "AGENT_MAX_ENQUEUES_PER_MINUTE": 10,
+      "AGENT_TOOL_RESULT_MAX_CHARS": 20000,
+      "MAX_REVIEW_RETRIES": 3,
+      "MAX_VERIFICATION_RETRIES": 3
+    },
+    "infrastructure": {
+      "REDIS_URL": "required",
+      "SUPABASE_URL": "required",
+      "SUPABASE_SERVICE_ROLE_KEY": "required",
+      "E2B_API_KEY": "required"
+    },
+    "optional_features": {
+      "CONTEXT7_API_KEY": "optional",
+      "MCP_DOCS_ENABLED": true,
+      "MCP_DOCS_CACHE_TTL_SECONDS": 3600,
+      "PADDLE_API_KEY": "optional",
+      "VERCEL_TOKEN": "optional",
+      "GITHUB_TOKEN": "optional"
+    }
+  },
+  "interrupts": {
+    "note": "⚠ Inferred: No LangGraph interrupt_before or interrupt_after nodes found. Human-in-the-loop is implemented at the service layer via review_max_reached event and resumeReview parameter.",
+    "items": []
+  },
+  "streaming": {
+    "transport": "Server-Sent Events (SSE) over Redis Pub/Sub",
+    "channel": "agent:job:{jobId}:events",
+    "event_types": [
+      "status",
+      "token",
+      "todos_update",
+      "file_start",
+      "file_update",
+      "tool_start",
+      "tool_progress",
+      "command_delta",
+      "review",
+      "review_max_reached",
+      "preview",
+      "snapshot",
+      "done",
+      "error"
+    ],
+    "llm_streaming_modes": [
+      "chatCompletionsStream",
+      "chatCompletionsWithToolsStream"
+    ]
+  },
+  "parallel_branches": [
+    {
+      "name": "verification_qa_substages",
+      "description": "verification node runs visual_qa, functional_qa, a11y_reviewer, e2e_test_generator, and security_reviewer in parallel via Promise.all",
+      "nodes": ["visual_qa", "functional_qa", "a11y_reviewer", "e2e_test_generator", "security_reviewer"]
+    },
+    {
+      "name": "template_copy_parallel",
+      "description": "designer node kicks off templateSelectorNode's template copy in parallel with the design phase",
+      "nodes": ["designer", "template_selector"]
+    }
+  ]
+}

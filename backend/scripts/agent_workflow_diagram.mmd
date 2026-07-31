@@ -1,0 +1,216 @@
+%%{init: {
+  'theme': 'base',
+  'themeVariables': {
+    'fontSize': '18px',
+    'fontFamily': 'Helvetica, Arial, sans-serif',
+    'primaryColor': '#e1f5fe',
+    'primaryTextColor': '#01579b',
+    'primaryBorderColor': '#01579b',
+    'lineColor': '#37474f',
+    'secondaryColor': '#fff3e0',
+    'tertiaryColor': '#fff9c4',
+    'background': '#ffffff'
+  },
+  'flowchart': {
+    'nodeSpacing': 60,
+    'rankSpacing': 80,
+    'curve': 'basis'
+  }
+}%%
+
+flowchart TD
+    %% ============================================================
+    %% Legend / Styles
+    %% ============================================================
+    classDef llm fill:#e1f5fe,stroke:#01579b,stroke-width:3px,color:#000
+    classDef tool fill:#fff3e0,stroke:#e65100,stroke-width:3px,color:#000
+    classDef router fill:#fff9c4,stroke:#f57f17,stroke-width:3px,color:#000
+    classDef memory fill:#f3e5f5,stroke:#7b1fa2,stroke-width:3px,color:#000
+    classDef human fill:#c8e6c9,stroke:#2e7d32,stroke-width:3px,color:#000
+    classDef terminal fill:#eceff1,stroke:#37474f,stroke-width:3px,color:#000
+    classDef api fill:#ffe0b2,stroke:#ef6c00,stroke-width:3px,color:#000
+    classDef default fill:#ffffff,stroke:#37474f,stroke-width:2px,color:#000
+
+    %% ============================================================
+    %% Entry & Analysis
+    %% ============================================================
+    START((START))
+    coordinator([coordinator])
+    analyzer([analyzer])
+    memory[(Memory<br/>long + short term)]
+
+    START --> coordinator
+    coordinator --> analyzer
+    memory -.-> analyzer
+
+    %% ============================================================
+    %% Analyzer routing decision
+    %% ============================================================
+    routeA{routeAfterAnalyzer}
+    analyzer --> routeA
+
+    routeA -->|chat| answer_generator([answer_generator])
+    routeA -->|needs clarification| finalize([finalize])
+    routeA -->|new_app| designer([designer])
+    routeA -->|debug| debugger([debugger])
+    routeA -->|db-backed edit| database_initializer([database_initializer])
+    routeA -->|surgical edit / review_fix| executor[[executor]]
+
+    answer_generator --> finalize
+
+    %% ============================================================
+    %% Planning & design path (new_app)
+    %% ============================================================
+    designer --> component_selector([component_selector])
+    component_selector --> template_selector[[template_selector]]
+    template_selector --> database_initializer
+
+    memory -.-> designer
+    memory -.-> component_selector
+    memory -.-> template_selector
+
+    database_initializer --> routeDB{routeAfterDatabaseInitializer}
+    routeDB -->|new_app| planner([planner])
+    routeDB -->|edit| executor
+
+    planner --> pre_flight_validator([pre_flight_validator])
+    pre_flight_validator --> executor
+
+    %% ============================================================
+    %% Execution engine
+    %% ============================================================
+    executor --> file_state_tracker[[file_state_tracker]]
+    memory -.-> executor
+
+    file_state_tracker --> routeFST{routeAfterFileStateTracker}
+    routeFST -->|all todos completed| type_checker[[type_checker]]
+    routeFST -->|todos pending / loop ≤ 3| executor
+    routeFST -->|error or loop cap reached| reviewer([reviewer])
+
+    type_checker --> routeTC{routeAfterTypeChecker}
+    routeTC -->|passed| reviewer
+    routeTC -->|failed| executor
+
+    %% ============================================================
+    %% Review & debug loop
+    %% ============================================================
+    reviewer --> routeR{routeAfterReviewer}
+    routeR -->|passed| verification([verification])
+    routeR -->|failed, retry ≤ 3| debugger
+    routeR -->|max retries| finalize
+
+    debugger -->|fix & return| reviewer
+    memory -.-> reviewer
+
+    human((Human<br/>in the loop)) -.->|review_max_reached event| reviewer
+
+    %% ============================================================
+    %% Verification QA substages
+    %% ============================================================
+    subgraph Verification[Verification QA substages]
+        direction LR
+        verification --> visual_qa[[visual_qa]]
+        verification --> functional_qa[[functional_qa]]
+        verification --> a11y_reviewer[[a11y_reviewer]]
+        verification --> e2e_test_generator([e2e_test_generator])
+        verification --> security_reviewer[[security_reviewer]]
+        visual_qa --> verification
+        functional_qa --> verification
+        a11y_reviewer --> verification
+        e2e_test_generator --> verification
+        security_reviewer --> verification
+    end
+
+    verification --> routeV{routeAfterVerification}
+    routeV -->|no issues| finalize
+    routeV -->|issues, retryCount < 3| increment_retry[[increment_retry]]
+    routeV -->|max retries| finalize
+
+    increment_retry -->|retry| executor
+    memory -.-> verification
+
+    %% ============================================================
+    %% Finalization
+    %% ============================================================
+    finalize --> END((END))
+
+    %% ============================================================
+    %% External service APIs (side view)
+    %% ============================================================
+    llm_api{{LLM Providers<br/>TokenFree / OpenAI / Groq<br/>OpenRouter / Ollama / Kie}} -.-> analyzer
+    llm_api -.-> designer
+    llm_api -.-> component_selector
+    llm_api -.-> planner
+    llm_api -.-> pre_flight_validator
+    llm_api -.-> executor
+    llm_api -.-> reviewer
+    llm_api -.-> debugger
+    llm_api -.-> answer_generator
+    llm_api -.-> e2e_test_generator
+    llm_api -.-> verification
+
+    e2b{{E2B Sandbox}} -.-> template_selector
+    e2b -.-> executor
+    e2b -.-> type_checker
+    e2b -.-> reviewer
+    e2b -.-> verification
+    e2b -.-> finalize
+
+    supabase{{Supabase PostgreSQL}} -.-> memory
+    context7{{Context7 Docs}} -.-> llm_api
+    shadcn{{shadcn Registry}} -.-> template_selector
+
+    %% ============================================================
+    %% Class assignments
+    %% ============================================================
+    class analyzer,designer,component_selector,planner,pre_flight_validator,executor,reviewer,debugger,answer_generator,e2e_test_generator,verification llm
+    class coordinator,template_selector,database_initializer,file_state_tracker,type_checker,increment_retry,visual_qa,functional_qa,a11y_reviewer,security_reviewer,finalize tool
+    class routeA,routeDB,routeFST,routeTC,routeR,routeV router
+    class memory memory
+    class human human
+    class START,END terminal
+    class llm_api,e2b,supabase,context7,shadcn api
+
+    %% ============================================================
+    %% Legend (anchored with invisible links)
+    %% ============================================================
+    subgraph Legend[Legend & Guardrails]
+        direction LR
+        legend_llm([ellipse]):::llm
+        legend_tool([box]):::tool
+        legend_router{diamond}:::router
+        legend_memory[(cylinder)]:::memory
+        legend_human((double circle)):::human
+        legend_api{{hexagon}}:::api
+
+        legend_text1[LLM-driven node]
+        legend_text2[Tool / deterministic node]
+        legend_text3[Router / conditional node]
+        legend_text4[Memory / persistence]
+        legend_text5[Human in the loop]
+        legend_text6[External API / service]
+    end
+
+    legend_limit1[Max retries: 3 per node / loop]
+    legend_limit2[Recursion limit: 50 / Job timeout: 30 min]
+    legend_limit3[Rate limit: 2 concurrent / 10 min]
+
+    END ~~~ legend_llm
+    legend_llm -->|is| legend_text1
+    legend_tool -->|is| legend_text2
+    legend_router -->|is| legend_text3
+    legend_memory -->|is| legend_text4
+    legend_human -->|is| legend_text5
+    legend_api -->|is| legend_text6
+
+    legend_llm ~~~ legend_tool
+    legend_tool ~~~ legend_router
+    legend_router ~~~ legend_memory
+    legend_memory ~~~ legend_human
+    legend_human ~~~ legend_api
+
+    legend_text1 ~~~ legend_limit1
+    legend_limit1 ~~~ legend_limit2
+    legend_limit2 ~~~ legend_limit3
+
+    class legend_text1,legend_text2,legend_text3,legend_text4,legend_text5,legend_text6,legend_limit1,legend_limit2,legend_limit3 default;

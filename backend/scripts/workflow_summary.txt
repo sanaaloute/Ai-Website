@@ -1,0 +1,259 @@
+AI-Website Backend Agentic Workflow Summary
+==========================================
+
+Generated from the graph connections in backend/scripts/print_agent_graph_graphviz.py
+and backend/scripts/agent_workflow_diagram.mmd.
+
+Workflow
+│
+├── State Schema (AgentState)
+│      prompt
+│      sandboxId
+│      projectId
+│      userId
+│      chatHistory
+│      aiCredentials
+│      workflow
+│      websiteCategory
+│      websiteType
+│      templateId
+│      templateLoaded
+│      needsIntegration
+│      userPocketbaseConnected
+│      dbSchemaTemplate
+│      templateDigest
+│      designSpec
+│      databaseStatus
+│      databaseReady
+│      retryCount
+│      reviewRetryCount
+│      executorLoopCount
+│      lastVerificationStage
+│      verificationFailures
+│      needsClarification
+│      clarificationQuestions
+│      previewHealthy
+│      routesSource
+│      intent
+│      scope
+│      relevantFiles
+│      bugErrorType
+│      bugAffectedFiles
+│      bugRootCause
+│      planSummary
+│      planSteps
+│      planDesign
+│      planNewFiles
+│      todos
+│      planValid
+│      planErrors
+│      planWarnings
+│      filesWritten
+│      packagesInstalled
+│      packagesToInstall
+│      packagesFailed
+│      componentsToInstall
+│      typeCheckPassed
+│      typeCheckErrors
+│      visualIssues
+│      functionalIssues
+│      a11yIssues
+│      e2eFailures
+│      e2eTestsWritten
+│      securityIssues
+│      screenshots
+│      reviewPassed
+│      reviewIssues
+│      reviewSuggestions
+│      reviewTodos
+│      debugFixed
+│      debugRemainingErrors
+│      chatAnswer
+│      previewUrl
+│      summary
+│      error
+│      messages (reducer: concat)
+│
+├── Checkpointer
+│      AgentPersistenceService (custom BaseCheckpointSaver)
+│      Backend: Supabase PostgreSQL
+│      Tables: agent_checkpoints, agent_writes
+│      Pruning: keeps last 20 checkpoints per thread
+│      Checkpoint content: file contents stripped before save
+│
+├── Long-term Store
+│      Supabase PostgreSQL
+│           project_generations  (audit log)
+│           agent_memories       (generation_summary per user/project)
+│      Local filesystem
+│           .agent_store/*.json  (save_project tool snapshots)
+│      Redis (operational / short-term indexed state)
+│           agent:session:{id}
+│           agent:job:{id}:cancelled
+│           sandbox:{id}:info / chain / pocketbase
+│
+├── Nodes (17 top-level + 5 QA substages = 22 graph nodes)
+│
+│   Entry / Orchestration
+│   ├── coordinator (deterministic status message)
+│   └── analyzer (LLM: intent, category, scope, memory load)
+│
+│   Planning / Design
+│   ├── designer (LLM: DesignSpec)
+│   ├── component_selector (LLM: shadcn components)
+│   ├── template_selector (tool: copy template, pre-install components)
+│   ├── database_initializer (tool: verify/seed PocketBase)
+│   ├── planner (LLM: plan + todos)
+│   └── pre_flight_validator (LLM + deterministic: plan guardrails)
+│
+│   Execution
+│   ├── executor (LLM + tool loop: code writing)
+│   ├── file_state_tracker (tool: manifest of changed files)
+│   └── type_checker (tool: npx tsc --noEmit)
+│
+│   Review / Debug
+│   ├── reviewer (LLM read-only: pass/fail + fix todos)
+│   └── debugger (LLM + tools: fix review issues / user bug)
+│
+│   Verification (QA substages inside verification node)
+│   ├── verification (orchestrator)
+│   ├── visual_qa (Playwright screenshots)
+│   ├── functional_qa (Playwright navigation + images)
+│   ├── a11y_reviewer (axe-core)
+│   ├── e2e_test_generator (LLM + Playwright tests)
+│   └── security_reviewer (regex scan)
+│
+│   Finalization
+│   ├── answer_generator (LLM: chat answers)
+│   ├── increment_retry (deterministic: retryCount++)
+│   └── finalize (tool: npm install, preview, summary)
+│
+├── Edges (static)
+│      START -> coordinator
+│      coordinator -> analyzer
+│      template_selector -> database_initializer
+│      executor -> file_state_tracker
+│      answer_generator -> finalize
+│      finalize -> END
+│      increment_retry -> executor
+│
+├── Conditional Edges
+│      routeAfterAnalyzer
+│           analyzer -> finalize          (needs clarification)
+│           analyzer -> answer_generator  (chat)
+│           analyzer -> designer          (new_app)
+│           analyzer -> debugger          (debug)
+│           analyzer -> database_initializer (db-backed edit)
+│           analyzer -> executor          (surgical edit / review_fix)
+│
+│      routeAfterDatabaseInitializer
+│           database_initializer -> planner  (new_app)
+│           database_initializer -> executor (edit)
+│
+│      routeAfterFileStateTracker
+│           file_state_tracker -> type_checker  (all todos completed)
+│           file_state_tracker -> executor      (todos pending, loop <= 3)
+│           file_state_tracker -> reviewer      (error / loop cap)
+│
+│      routeAfterTypeChecker
+│           type_checker -> reviewer (passed)
+│           type_checker -> executor (failed)
+│
+│      routeAfterReviewer
+│           reviewer -> verification  (passed)
+│           reviewer -> debugger      (failed, retry < 3)
+│           reviewer -> finalize      (max retries)
+│
+│      routeAfterVerification
+│           verification -> finalize          (no issues)
+│           verification -> increment_retry   (issues, retry < 3)
+│           verification -> finalize          (max retries)
+│
+├── Loops
+│      executor -> file_state_tracker -> executor
+│           Budget: executorLoopCount < 3
+│
+│      executor -> file_state_tracker -> type_checker -> executor
+│           Exit: typeCheckPassed === true
+│
+│      reviewer -> debugger -> reviewer
+│           Budget: MAX_REVIEW_RETRIES = 3
+│
+│      reviewer -> verification -> increment_retry -> executor -> ... -> reviewer
+│           Budget: MAX_VERIFICATION_RETRIES = 3
+│
+├── Retry
+│      wrapNode (per-node retry)
+│           Max attempts: AGENT_MAX_NODE_ATTEMPTS = 3
+│           Backoff: 1000 * attempt ms
+│
+│      executeToolCall (per-tool retry)
+│           Max attempts: 3
+│           Backoff: 500 * attempt ms
+│           Deterministic errors fail immediately (no retry)
+│
+│      LLM gateway failover
+│           Fails to next model/provider on 503/429/timeout/network
+│           Stream idle timeout: 2 min
+│           Stream total timeout: 20 min
+│
+│      BullMQ job retry
+│           Attempts: 2
+│           Backoff: exponential 5 s
+│           Resumes from latest LangGraph checkpoint
+│
+│      Review loop budget: 3
+│      Verification loop budget: 3
+│      Executor loop cap: 3
+│
+├── Cache
+│      MCP docs cache (Context7)
+│           TTL: MCP_DOCS_CACHE_TTL_SECONDS = 3600 s
+│      Redis agent sessions
+│           TTL: 86400 s
+│      Redis cancellation flags
+│           TTL: 3600 s
+│      Redis rate-limit counters
+│           Per-minute window
+│      Template files cache (TemplateService in-memory)
+│      Project local store JSON snapshots
+│
+├── Interrupts
+│      [None] ⚠ Inferred
+│      No LangGraph interrupt_before / interrupt_after nodes found.
+│      Human interaction is handled via review_max_reached event + resumeReview.
+│
+├── Streaming
+│      Enabled: yes
+│      Transport: Server-Sent Events (SSE) over Redis Pub/Sub
+│      Channel: agent:job:{jobId}:events
+│      LLM streaming modes:
+│           chatCompletionsStream (text only)
+│           chatCompletionsWithToolsStream (text + tool calls)
+│
+├── Human Approval
+│      Not implemented as a LangGraph interrupt node.
+│      Triggered by reviewer exhausting MAX_REVIEW_RETRIES (3).
+│      Frontend receives review_max_reached event with issues + todos.
+│      User can resume with resumeReview -> workflow: review_fix.
+│
+└── Memory
+       Short-term:
+            Redis (BullMQ, sessions, cancellation, rate limits, sandbox state)
+            Live E2B Sandbox object map (process-local)
+            Graph state (messages, todos, filesWritten, verificationFailures)
+            AgentContext per tool loop (todos, FileManifest, SandboxProvider)
+            Tool results capped at AGENT_TOOL_RESULT_MAX_CHARS = 20000
+            verificationFailures capped at last 20 entries
+            previousFilesWritten capped at last 50 files
+
+       Long-term:
+            Supabase PostgreSQL
+                 agent_checkpoints (LangGraph state)
+                 agent_writes (LangGraph pending writes)
+                 agent_memories (generation_summary per user/project)
+                 project_generations (audit log)
+            Local filesystem
+                 .agent_store/*.json (project snapshots from save_project tool)
+            E2B sandbox filesystem
+                 /home/user/app (generated code, dependencies, preview)
