@@ -2,6 +2,15 @@ import { create } from 'zustand';
 import type { CloudProjectListItem } from './cloudProjectsStore';
 import { CURRENT_SESSION_PROJECT_KEY } from '@/lib/generation/constants';
 import { resolveUpdater, type StateUpdater } from './storeUtils';
+import type { DeployProvider } from '@/lib/deployProvider';
+
+export interface VercelDeployResult {
+  type: 'success' | 'error';
+  message: string;
+  /** Deployed URL, when known — used for provider-aware branding. */
+  url?: string | null;
+  provider?: DeployProvider;
+}
 
 export interface WorkspaceStatus {
   text: string;
@@ -74,7 +83,7 @@ interface WorkspaceUiStoreState {
   githubPushDialogOpen: boolean;
   githubPushResult: { type: 'success' | 'error'; message: string } | null;
   vercelDeployDialogOpen: boolean;
-  vercelDeployResult: { type: 'success' | 'error'; message: string } | null;
+  vercelDeployResult: VercelDeployResult | null;
   projectNameDialogOpen: boolean;
   projectNameSuggestion: string;
   siteTitleSuggestion: string;
@@ -128,7 +137,7 @@ interface WorkspaceUiStoreState {
   setGithubPushDialogOpen: (value: StateUpdater<boolean>) => void;
   setGithubPushResult: (value: StateUpdater<{ type: 'success' | 'error'; message: string } | null>) => void;
   setVercelDeployDialogOpen: (value: StateUpdater<boolean>) => void;
-  setVercelDeployResult: (value: StateUpdater<{ type: 'success' | 'error'; message: string } | null>) => void;
+  setVercelDeployResult: (value: StateUpdater<VercelDeployResult | null>) => void;
   setProjectNameDialogOpen: (value: StateUpdater<boolean>) => void;
   setProjectNameSuggestion: (value: StateUpdater<string>) => void;
   setSiteTitleSuggestion: (value: StateUpdater<string>) => void;
@@ -179,7 +188,7 @@ function createInitialState() {
     githubPushDialogOpen: false,
     githubPushResult: null as { type: 'success' | 'error'; message: string } | null,
     vercelDeployDialogOpen: false,
-    vercelDeployResult: null as { type: 'success' | 'error'; message: string } | null,
+    vercelDeployResult: null as VercelDeployResult | null,
     projectNameDialogOpen: false,
     projectNameSuggestion: '',
     siteTitleSuggestion: '',

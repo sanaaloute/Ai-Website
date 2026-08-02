@@ -15,6 +15,7 @@ import {
   User,
   Settings,
   Activity,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarStore } from "@/store/ui-store";
@@ -31,6 +32,7 @@ export function Sidebar() {
     { label: t("sidebar.subscriptions"), href: "/subscriptions", icon: CreditCard },
     { label: t("sidebar.behavior"), href: "/behavior", icon: BarChart3 },
     { label: "Generations", href: "/generations", icon: Activity },
+    { label: "Queue", href: "/queue", icon: Layers },
     { label: t("sidebar.logs"), href: "/logs", icon: ScrollText },
   ];
 

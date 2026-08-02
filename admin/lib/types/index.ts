@@ -197,6 +197,27 @@ export interface QueueMetrics {
   waiting: QueueJob[];
 }
 
+// Dead-letter queue rows are serialized straight from prisma agent_dead_jobs,
+// so field names stay snake_case.
+export interface DeadJob {
+  id: string;
+  job_id: string;
+  queue: string;
+  payload: unknown;
+  error: string;
+  stack?: string | null;
+  attempts_made: number;
+  failed_at: string;
+  requeued_at?: string | null;
+}
+
+export interface DeadJobListResponse {
+  data: DeadJob[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface SandboxInventoryItem {
   sandboxId: string;
   createdAt: string;

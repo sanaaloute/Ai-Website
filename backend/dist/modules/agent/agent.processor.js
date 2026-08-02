@@ -21,7 +21,7 @@ const redis_service_1 = require("../../lib/redis.service");
 const ai_gateway_service_1 = require("../../lib/ai-gateway.service");
 const env_1 = require("../../config/env");
 const cancellation_1 = require("../../lib/cancellation");
-const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY ?? '4', 10);
+const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY || '4', 10);
 let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.WorkerHost {
     constructor(agentService, agentJobService, rateLimitService, prisma, redis) {
         super();
@@ -162,7 +162,6 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
         }
     }
     async failJob(job, userId, message, publisher) {
-        await this.rateLimitService.releaseConcurrentGeneration(userId, job.id);
         const maxAttempts = job.opts.attempts ?? 1;
         if (job.attemptsMade < maxAttempts) {
             await publisher({
@@ -174,6 +173,7 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
             });
         }
         else {
+            await this.rateLimitService.releaseConcurrentGeneration(userId, job.id);
             await publisher({ type: 'error', data: { message } });
         }
         throw new Error(message);
@@ -197,11 +197,11 @@ let AgentProcessor = AgentProcessor_1 = class AgentProcessor extends bullmq_1.Wo
                 error: outcome.error ?? error.message,
                 retryCount: outcome.retryCount ?? Math.max(0, job.attemptsMade - 1),
             });
+            void this.rateLimitService.releaseConcurrentGeneration(job.data.userId, job.id);
         }
         else {
             this.logger.warn(`Agent job ${job.id} failed on attempt ${job.attemptsMade}/${maxAttempts} — will retry: ${error.message}`);
         }
-        void this.rateLimitService.releaseConcurrentGeneration(job.data.userId, job.id);
     }
     async recordDeadJob(job, error) {
         try {

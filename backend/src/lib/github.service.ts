@@ -315,6 +315,56 @@ export class GithubService {
     }
   }
 
+  /**
+   * Add a read-only deploy key to a repository (used by the OpenHost deploy
+   * provider to clone private repositories). Requires a token with admin/write
+   * access to the repo; on 403/404 the caller should fall back to asking the
+   * user to make the repository public. Adding an already-existing key is
+   * treated as idempotent success (GitHub returns 422 for duplicates).
+   */
+  async addDeployKey(
+    accessToken: string,
+    repoFullName: string,
+    publicKey: string,
+    title: string,
+    refreshToken?: string,
+  ): Promise<{ ok: boolean; error?: string; accessToken?: string; refreshToken?: string }> {
+    if (!this.configured) {
+      this.assertConfiguredOrStub();
+      return { ok: true, accessToken, refreshToken };
+    }
+    const auth = await this.ensureValidToken(accessToken, refreshToken);
+    if (!auth) {
+      return { ok: false, error: 'GitHub session expired. Please reconnect your GitHub account.' };
+    }
+    try {
+      const res = await fetch(`${GITHUB_API}/repos/${repoFullName}/keys`, {
+        method: 'POST',
+        headers: this.authHeaders(auth.accessToken),
+        signal: timeoutSignal(15_000),
+        body: JSON.stringify({ title, key: publicKey, read_only: true }),
+      });
+      if (!res.ok && res.status !== 422) {
+        const body = await res.text();
+        if (res.status === 404 || res.status === 403) {
+          return {
+            ok: false,
+            error:
+              'The connected GitHub account cannot add deploy keys to this repository (admin access required). ' +
+              'Make the repository public and deploy again.',
+            ...auth,
+          };
+        }
+        return { ok: false, error: `GitHub add deploy key failed: ${res.status} ${body}`, ...auth };
+      }
+      return { ok: true, ...auth };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`GitHub addDeployKey failed: ${message}`);
+      return { ok: false, error: message };
+    }
+  }
+
   private async findOrCreateRepo(
     headers: Record<string, string>,
     owner: string,

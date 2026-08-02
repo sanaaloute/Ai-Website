@@ -239,6 +239,42 @@ let GithubService = GithubService_1 = class GithubService {
             return { ok: false, error: message };
         }
     }
+    async addDeployKey(accessToken, repoFullName, publicKey, title, refreshToken) {
+        if (!this.configured) {
+            this.assertConfiguredOrStub();
+            return { ok: true, accessToken, refreshToken };
+        }
+        const auth = await this.ensureValidToken(accessToken, refreshToken);
+        if (!auth) {
+            return { ok: false, error: 'GitHub session expired. Please reconnect your GitHub account.' };
+        }
+        try {
+            const res = await fetch(`${GITHUB_API}/repos/${repoFullName}/keys`, {
+                method: 'POST',
+                headers: this.authHeaders(auth.accessToken),
+                signal: timeoutSignal(15_000),
+                body: JSON.stringify({ title, key: publicKey, read_only: true }),
+            });
+            if (!res.ok && res.status !== 422) {
+                const body = await res.text();
+                if (res.status === 404 || res.status === 403) {
+                    return {
+                        ok: false,
+                        error: 'The connected GitHub account cannot add deploy keys to this repository (admin access required). ' +
+                            'Make the repository public and deploy again.',
+                        ...auth,
+                    };
+                }
+                return { ok: false, error: `GitHub add deploy key failed: ${res.status} ${body}`, ...auth };
+            }
+            return { ok: true, ...auth };
+        }
+        catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.warn(`GitHub addDeployKey failed: ${message}`);
+            return { ok: false, error: message };
+        }
+    }
     async findOrCreateRepo(headers, owner, name) {
         const findRes = await fetch(`${GITHUB_API}/repos/${owner}/${name}`, { headers, signal: timeoutSignal(15_000) });
         if (findRes.ok) {

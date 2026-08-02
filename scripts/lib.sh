@@ -67,6 +67,18 @@ letsencrypt_email() {
 
 # ── preflight ────────────────────────────────────────────────────────────────
 
+# The backend/worker services attach to the external `openhost` docker network
+# (used to reach the OpenHost API). It must exist before ANY compose operation
+# (build/run/up), regardless of the deploy provider — create it unconditionally.
+ensure_openhost_network() {
+  if docker network inspect openhost >/dev/null 2>&1; then
+    return 0
+  fi
+  docker network create --attachable --ipv6 openhost 2>/dev/null \
+    || docker network create --attachable openhost
+  ok "Created external docker network 'openhost'."
+}
+
 # Soft check: do our DNS names resolve to THIS server's public IP? certbot can
 # only obtain certificates once they do. Warns (never fails) — DNS may simply
 # not have propagated yet.
@@ -77,7 +89,7 @@ check_dns() {
     warn "Could not determine this server's public IP — skipping the DNS check."
     return 0
   fi
-  for name in "$DOMAIN" "www.$DOMAIN" "admin.$DOMAIN"; do
+  for name in "$DOMAIN" "www.$DOMAIN" "admin.$DOMAIN" "openhost.$DOMAIN"; do
     ip="$(getent ahostsv4 "$name" 2>/dev/null | awk 'NR==1{print $1}')"
     if [[ -z "$ip" ]]; then
       warn "DNS: $name does not resolve yet."
@@ -88,7 +100,7 @@ check_dns() {
     fi
   done
   if [[ "$all_good" -eq 1 ]]; then
-    ok "DNS: all three names resolve to this server ($pub)."
+    ok "DNS: all four names resolve to this server ($pub)."
     return 0
   fi
   warn "Fix the A records at your registrar. Until then the site stays"
@@ -97,6 +109,27 @@ check_dns() {
 }
 
 # ── nginx site configuration (additive) ─────────────────────────────────────
+
+# Resolve a host port from the root .env, falling back to the given default.
+port_from_env() {
+  local key="$1" default="$2" val
+  val="$(env_from_file "$key" || true)"
+  printf '%s' "${val:-$default}"
+}
+
+# Render an nginx template to stdout, substituting the __PORT__ placeholders
+# with values from the root .env (defaults match .env.example).
+render_nginx_template() {
+  local src="$1"
+  sed \
+    -e "s/__FRONTEND_PORT__/$(port_from_env FRONTEND_PORT 3000)/g" \
+    -e "s/__BACKEND_PORT__/$(port_from_env BACKEND_PORT 4000)/g" \
+    -e "s/__ADMIN_PORT__/$(port_from_env ADMIN_PORT 3001)/g" \
+    -e "s/__OPENHOST_APP_PORT__/$(port_from_env OPENHOST_APP_PORT 8100)/g" \
+    -e "s/__OPENHOST_PROXY_HTTP_PORT__/$(port_from_env OPENHOST_PROXY_HTTP_PORT 8180)/g" \
+    -e "s/__OPENHOST_PROXY_HTTPS_PORT__/$(port_from_env OPENHOST_PROXY_HTTPS_PORT 8543)/g" \
+    "$src"
+}
 
 nginx_installed() {
   command -v nginx >/dev/null 2>&1 && [[ -d "$(dirname "$NGINX_AVAILABLE")" ]]
@@ -118,18 +151,23 @@ install_nginx_config() {
   fi
   if ! as_root true; then
     warn "Need passwordless sudo to configure nginx. Manual equivalent:"
-    warn "  sudo cp $tmpl $NGINX_AVAILABLE"
+    warn "  sudo cp $tmpl $NGINX_AVAILABLE   # render __PORT__ placeholders from .env first"
     warn "  sudo ln -sfn $NGINX_AVAILABLE $NGINX_ENABLED"
     warn "  sudo nginx -t && sudo systemctl reload nginx"
     return 1
   fi
+  local rendered
+  rendered="$(mktemp)"
+  render_nginx_template "$tmpl" > "$rendered"
   if [[ -L "$NGINX_ENABLED" && -f "$NGINX_AVAILABLE" ]] \
-     && cmp -s "$tmpl" "$NGINX_AVAILABLE" 2>/dev/null; then
+     && cmp -s "$rendered" "$NGINX_AVAILABLE" 2>/dev/null; then
+    rm -f "$rendered"
     ok "nginx site config already up to date (ai-website)."
     return 0
   fi
   as_root mkdir -p "$ACME_WEBROOT"
-  as_root cp "$tmpl" "$NGINX_AVAILABLE"
+  as_root cp "$rendered" "$NGINX_AVAILABLE"
+  rm -f "$rendered"
   as_root ln -sfn "$NGINX_AVAILABLE" "$NGINX_ENABLED"
   if ! as_root nginx -t >/dev/null 2>&1; then
     as_root nginx -t || true
@@ -151,7 +189,7 @@ request_certs() {
   fi
   log "Requesting Let's Encrypt certificates (webroot: $ACME_WEBROOT)..."
   as_root certbot certonly --webroot -w "$ACME_WEBROOT" \
-    -d "$DOMAIN" -d "www.$DOMAIN" -d "admin.$DOMAIN" \
+    -d "$DOMAIN" -d "www.$DOMAIN" -d "admin.$DOMAIN" -d "openhost.$DOMAIN" \
     --email "$email" --agree-tos --no-eff-email --non-interactive
 }
 
@@ -205,6 +243,76 @@ ensure_tls() {
     warn "Certbot failed — staying on HTTP. Check that DNS A records point here"
     warn "and that port 80 reaches this server."
   fi
+}
+
+# ── OpenHost deployment provider (optional) ──────────────────────────────────
+# Enabled when DEPLOY_PROVIDER=openhost or OPENHOST_ENABLED=true in the repo
+# .env. When enabled, deploy.sh/upgrade.sh run scripts/openhost-bootstrap.sh
+# (idempotent) before the app stack comes up, and install the wildcard tenant
+# site config (nginx/ai-website.sites.conf) onto the host nginx.
+
+NGINX_SITES_AVAILABLE="${NGINX_SITES_AVAILABLE:-/etc/nginx/sites-available/ai-website-sites}"
+NGINX_SITES_ENABLED="${NGINX_SITES_ENABLED:-/etc/nginx/sites-enabled/ai-website-sites}"
+
+openhost_enabled() {
+  [[ "$(env_from_file DEPLOY_PROVIDER)" == "openhost" ]] && return 0
+  [[ "$(env_from_file OPENHOST_ENABLED)" == "true" ]] && return 0
+  return 1
+}
+
+# Install the wildcard tenant-site config (nginx/ai-website.sites.conf) with
+# DEPLOY_BASE_DOMAIN substituted for the sites.example.com placeholder.
+# Follows the same additive mechanism as install_nginx_config: render, copy to
+# sites-available, symlink to sites-enabled, `nginx -t` gate, reload.
+install_sites_nginx_config() {
+  local base_domain
+  base_domain="$(env_from_file DEPLOY_BASE_DOMAIN || true)"
+  if [[ -z "$base_domain" || "$base_domain" == "localhost" ]]; then
+    warn "DEPLOY_BASE_DOMAIN is not set in .env — cannot install the wildcard sites config."
+    return 1
+  fi
+  if ! nginx_installed; then
+    warn "Host nginx not found — skipping the wildcard sites config."
+    return 1
+  fi
+  if ! as_root true; then
+    warn "Need passwordless sudo to configure nginx. Manual equivalent:"
+    warn "  sed 's/sites\\.example\\.com/${base_domain}/g' $ROOT/nginx/ai-website.sites.conf | sudo tee $NGINX_SITES_AVAILABLE"
+    warn "  sudo ln -sfn $NGINX_SITES_AVAILABLE $NGINX_SITES_ENABLED"
+    warn "  sudo nginx -t && sudo systemctl reload nginx"
+    return 1
+  fi
+  local rendered escaped
+  rendered="$(mktemp)"
+  escaped="${base_domain//./\\.}"
+  render_nginx_template "$ROOT/nginx/ai-website.sites.conf" \
+    | sed "s/sites\\.example\\.com/${escaped}/g" >"$rendered"
+  if [[ -L "$NGINX_SITES_ENABLED" && -f "$NGINX_SITES_AVAILABLE" ]] \
+     && cmp -s "$rendered" "$NGINX_SITES_AVAILABLE" 2>/dev/null; then
+    rm -f "$rendered"
+    ok "nginx wildcard sites config already up to date (ai-website-sites)."
+    return 0
+  fi
+  as_root cp "$rendered" "$NGINX_SITES_AVAILABLE"
+  rm -f "$rendered"
+  as_root ln -sfn "$NGINX_SITES_AVAILABLE" "$NGINX_SITES_ENABLED"
+  if ! as_root nginx -t >/dev/null 2>&1; then
+    as_root nginx -t || true
+    die "nginx -t failed after installing ai-website-sites — NOT reloading. Fix the config and re-run."
+  fi
+  as_root systemctl reload nginx
+  ok "nginx wildcard sites config installed for *.${base_domain} -> OpenHost proxy."
+}
+
+# Optional deploy phase: bootstrap OpenHost when it is the deployment provider.
+# Skipped silently otherwise. FAILS LOUDLY when enabled but the bootstrap
+# fails — a half-working provider would surface as obscure deploy errors later.
+run_openhost_phase() {
+  openhost_enabled || return 0
+  log "DEPLOY_PROVIDER=openhost — bootstrapping the OpenHost stack..."
+  bash "$ROOT/scripts/openhost-bootstrap.sh"
+  install_sites_nginx_config \
+    || warn "Wildcard sites nginx config not installed — tenant sites will not be reachable. See messages above."
 }
 
 # ── health + status ──────────────────────────────────────────────────────────

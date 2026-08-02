@@ -29,6 +29,7 @@ const agent_job_service_1 = require("../job-queue/agent-job.service");
 const idempotency_service_1 = require("../../lib/idempotency.service");
 const rate_limit_service_1 = require("../../common/guards/rate-limit.service");
 const rate_limit_guard_1 = require("../../common/guards/rate-limit.guard");
+const sandbox_ownership_guard_1 = require("../../common/guards/sandbox-ownership.guard");
 const WORKDIR = '/home/user/app';
 const ai_helper_dto_1 = require("./dto/ai-helper.dto");
 const agent_stream_dto_1 = require("./dto/agent-stream.dto");
@@ -503,7 +504,7 @@ __decorate([
 ], AgentController.prototype, "getActiveAgentJob", null);
 __decorate([
     (0, common_1.Post)('agent-stream'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, api_key_guard_1.ApiKeyGuard, rate_limit_guard_1.AgentStreamRateLimitGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, api_key_guard_1.ApiKeyGuard, rate_limit_guard_1.AgentStreamRateLimitGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -541,7 +542,7 @@ __decorate([
 ], AgentController.prototype, "chat", null);
 __decorate([
     (0, common_1.Post)('apply-ai-code-stream'),
-    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard, sandbox_ownership_guard_1.SandboxOwnershipGuard),
     __param(0, (0, user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __param(2, (0, common_1.Res)({ passthrough: false })),

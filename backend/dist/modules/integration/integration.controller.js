@@ -185,6 +185,9 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
         res.clearCookie(GITHUB_REFRESH_COOKIE, opts);
         return { success: true, disconnected: true };
     }
+    async deployProvider() {
+        return { success: true, provider: (0, env_1.env)().deployProvider };
+    }
     async checkDomain(domain) {
         if (!domain)
             throw new common_1.HttpException({ success: false, error: 'domain required' }, common_1.HttpStatus.BAD_REQUEST);
@@ -227,6 +230,7 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
                 projectName,
                 customDomain: body.customDomain,
                 projectId: body.projectId,
+                githubToken,
             });
             if (!result.ok) {
                 throw new common_1.HttpException({ success: false, error: result.error || 'Vercel deploy failed' }, common_1.HttpStatus.BAD_GATEWAY);
@@ -235,27 +239,41 @@ let IntegrationController = IntegrationController_1 = class IntegrationControlle
                 const appUuid = String(result.appUuid);
                 const finalDomainUrl = String(result.domainUrl || domainUrl);
                 const deployedAt = new Date().toISOString();
+                const isOpenhost = this.deploy.activeProvider === 'openhost';
                 await this.supabase.admin
                     .from('projects')
-                    .update({
-                    vercel_project_id: appUuid,
-                    vercel_domain_url: finalDomainUrl,
-                    vercel_deployed_at: deployedAt,
-                })
+                    .update(isOpenhost
+                    ? {
+                        openhost_app_uuid: appUuid,
+                        openhost_domain_url: finalDomainUrl,
+                    }
+                    : {
+                        vercel_project_id: appUuid,
+                        vercel_domain_url: finalDomainUrl,
+                        vercel_deployed_at: deployedAt,
+                    })
                     .eq('id', body.projectId)
                     .eq('user_id', user.id);
                 await this.projectService.upsertAiWebsiteJson(user.id, body.projectId, {
                     project: { name: projectName },
-                    deployment: {
-                        platform: this.deploy.activeProvider,
-                        githubRepoUrl: repoUrl,
-                        vercelProjectId: appUuid,
-                        vercelDomainUrl: finalDomainUrl,
-                        vercelDeployedAt: deployedAt,
-                    },
+                    deployment: isOpenhost
+                        ? {
+                            platform: this.deploy.activeProvider,
+                            githubRepoUrl: repoUrl,
+                            openhostAppUuid: appUuid,
+                            openhostDomainUrl: finalDomainUrl,
+                            openhostDeployedAt: deployedAt,
+                        }
+                        : {
+                            platform: this.deploy.activeProvider,
+                            githubRepoUrl: repoUrl,
+                            vercelProjectId: appUuid,
+                            vercelDomainUrl: finalDomainUrl,
+                            vercelDeployedAt: deployedAt,
+                        },
                 });
             }
-            return result;
+            return { ...result, provider: this.deploy.activeProvider };
         }, 86400);
     }
     async vercelStatus(deploymentUuid, appUuid) {
@@ -458,6 +476,13 @@ __decorate([
     __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], IntegrationController.prototype, "githubDisconnect", null);
+__decorate([
+    (0, common_1.Get)('deploy/provider'),
+    (0, common_1.UseGuards)(auth_guard_1.AuthGuard),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], IntegrationController.prototype, "deployProvider", null);
 __decorate([
     (0, common_1.Get)('vercel/check-domain'),
     (0, common_1.UseGuards)(auth_guard_1.AuthGuard),

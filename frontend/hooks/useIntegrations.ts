@@ -4,6 +4,8 @@ import { deployToVercel, extractPlanLimitError, getVercelStatus, getSandboxFiles
 import { backendApiUrl } from '@/lib/api/backendConfig';
 import { normalizeGithubRepoUrl } from '@/lib/github';
 import { useEntitlementsStore } from '@/stores/entitlementsStore';
+import type { VercelDeployResult } from '@/stores/workspaceUiStore';
+import { detectDeployProvider } from '@/lib/deployProvider';
 import type { SandboxData } from '@/hooks/useWorkspaceSandbox';
 import { assertCurrentSandboxIdStrict } from '@/lib/sandbox/sandboxClientSession';
 import type { ChatMessage, ConversationContext } from '@/hooks/useWorkspaceChat';
@@ -55,7 +57,7 @@ export interface IntegrationsDeps {
   setGithubPushDialogOpen: (v: boolean) => void;
   setGithubPushResult: React.Dispatch<React.SetStateAction<{ type: 'success' | 'error'; message: string } | null>>;
   setVercelDeployDialogOpen: (v: boolean) => void;
-  setVercelDeployResult: React.Dispatch<React.SetStateAction<{ type: 'success' | 'error'; message: string } | null>>;
+  setVercelDeployResult: React.Dispatch<React.SetStateAction<VercelDeployResult | null>>;
   setIntegrationBusy: (v: 'github' | 'vercel' | null) => void;
   setConversationContext: React.Dispatch<React.SetStateAction<ConversationContext>>;
   currentSessionProjectId: string | null;
@@ -360,9 +362,14 @@ export function useIntegrations(deps: IntegrationsDeps) {
         const deploymentUuid = body.deploymentUuid;
         isUpdate = !!body.isUpdate;
         const domainUrl = body.domainUrl;
+        // Provider is derived from the deploy payload (explicit `provider`
+        // field, else the deployed URL). 'unknown' falls back to Vercel
+        // branding so existing Vercel behavior is unchanged.
+        const provider = detectDeployProvider({ provider: body.provider, url: domainUrl });
+        const providerName = provider === 'openhost' ? 'OpenHost' : 'Vercel';
 
         // Initial success: the app was created/updated and deploy triggered
-        setVercelDeployResult({ type: 'success', message: isUpdate ? 'Redeploy triggered!' : 'Deploy triggered!' });
+        setVercelDeployResult({ type: 'success', message: isUpdate ? 'Redeploy triggered!' : 'Deploy triggered!', url: domainUrl, provider });
         setVercelDeployCard({
           status: 'deploying',
           message: isUpdate ? 'Redeploy triggered — monitoring build progress...' : 'Deploy triggered — monitoring build progress...',
@@ -394,7 +401,7 @@ export function useIntegrations(deps: IntegrationsDeps) {
 
             // Deployment-level terminal states
             if (d === 'failed') {
-              return { message: 'Deployment failed on Vercel.', statusLabel: 'failed', isTerminal: true, isSuccess: false, isFailed: true };
+              return { message: `Deployment failed on ${providerName}.`, statusLabel: 'failed', isTerminal: true, isSuccess: false, isFailed: true };
             }
             if (d === 'cancelled' || d === 'cancelled-by-user') {
               return { message: 'Deployment was cancelled.', statusLabel: 'cancelled', isTerminal: true, isSuccess: false, isFailed: true };
@@ -421,10 +428,10 @@ export function useIntegrations(deps: IntegrationsDeps) {
 
             // Active deployment phases
             if (d === 'queued' || d === 'pending') {
-              return { message: 'Queued on Vercel — waiting for build slot...', statusLabel: 'queued', isTerminal: false, isSuccess: false, isFailed: false };
+              return { message: `Queued on ${providerName} — waiting for build slot...`, statusLabel: 'queued', isTerminal: false, isSuccess: false, isFailed: false };
             }
             if (d === 'in_progress' || d === 'in-progress' || d === 'building' || d === 'deploying') {
-              return { message: 'Building and deploying on Vercel...', statusLabel: 'building', isTerminal: false, isSuccess: false, isFailed: false };
+              return { message: `Building and deploying on ${providerName}...`, statusLabel: 'building', isTerminal: false, isSuccess: false, isFailed: false };
             }
             if (d === 'preparing') {
               return { message: 'Preparing build environment...', statusLabel: 'preparing', isTerminal: false, isSuccess: false, isFailed: false };
@@ -448,7 +455,7 @@ export function useIntegrations(deps: IntegrationsDeps) {
             }
 
             // Unknown/null state — show a more descriptive message instead of generic 'connecting'
-            return { message: 'Waiting for Vercel status...', statusLabel: 'polling', isTerminal: false, isSuccess: false, isFailed: false };
+            return { message: `Waiting for ${providerName} status...`, statusLabel: 'polling', isTerminal: false, isSuccess: false, isFailed: false };
           };
 
           const poll = async () => {
@@ -484,6 +491,9 @@ export function useIntegrations(deps: IntegrationsDeps) {
               const appStatus = statusBody.app?.status;
               const deployStatus = statusBody.latestDeployment?.status;
               const deployMessage = statusBody.latestDeployment?.commit_message;
+              // OpenHost deploys report the deployed URL in the status payload
+              // once ready; prefer it over the URL from the deploy response.
+              const statusUrl = statusResult.data.domainUrl || statusResult.data.url;
 
               const descriptor = describeStatus(deployStatus, appStatus);
 
@@ -504,6 +514,7 @@ export function useIntegrations(deps: IntegrationsDeps) {
                         ...prev,
                         status: 'success',
                         message: isUpdate ? 'Redeploy completed successfully!' : 'Deployment completed successfully!',
+                        domainUrl: statusUrl || prev.domainUrl,
                         deploymentStatus: 'deployed',
                         isPolling: false,
                       }
@@ -535,6 +546,7 @@ export function useIntegrations(deps: IntegrationsDeps) {
                         ...prev,
                         status: 'success',
                         message: descriptor.message,
+                        domainUrl: statusUrl || prev.domainUrl,
                         deploymentStatus: descriptor.statusLabel,
                         commitMessage: deployMessage,
                         isPolling: false,

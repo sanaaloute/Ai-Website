@@ -4,8 +4,9 @@ import { VercelService } from '@/lib/vercel.service';
 import { PrismaService } from '@/lib/prisma.service';
 import { EncryptionService } from '@/lib/encryption.service';
 import { buildProjectDatabaseUrl } from '@/modules/database/database.utils';
-import { DockerDeployRunner } from './docker.runner';
 import { CoolifyDeployRunner } from './coolify.runner';
+import { OpenhostDeployRunner } from './openhost.runner';
+import { UnsupportedDockerDeployRunner } from './unsupported-docker.runner';
 import {
   DeployParams,
   DeployProvider,
@@ -17,9 +18,10 @@ import {
 /**
  * Single entry point for deploying a generated site. Selects the concrete
  * provider from DEPLOY_PROVIDER:
- *   - 'vercel'  → managed Vercel (existing flow)
- *   - 'docker'  → self-hosted, same-server Docker + Traefik (Next.js sites)
- *   - 'coolify' → self-hosted Coolify (Next.js or Vite+PocketBase) [extension point]
+ *   - 'openhost' → self-hosted OpenHost (Coolify fork) via its REST API [DEFAULT]
+ *   - 'vercel'  → managed Vercel
+ *   - 'docker'  → UNSUPPORTED here (no docker.sock mounted) — fails loudly
+ *   - 'coolify' → deprecated stub pointing at 'openhost'
  *
  * The surface mirrors VercelService (checkDomain/deploy/status) so callers can
  * swap to this facade without changes.
@@ -30,8 +32,9 @@ export class DeployService {
 
   constructor(
     private readonly vercel: VercelService,
-    private readonly docker: DockerDeployRunner,
+    private readonly unsupportedDocker: UnsupportedDockerDeployRunner,
     private readonly coolify: CoolifyDeployRunner,
+    private readonly openhost: OpenhostDeployRunner,
     private readonly prisma: PrismaService,
     private readonly encryption: EncryptionService,
   ) {}
@@ -103,9 +106,13 @@ export class DeployService {
   private provider(): DeployProvider {
     switch (env().deployProvider) {
       case 'docker':
-        return this.docker;
+        // Not supported on this platform (no docker.sock mounted) — fails
+        // loudly with a pointer to openhost. See UnsupportedDockerDeployRunner.
+        return this.unsupportedDocker;
       case 'coolify':
         return this.coolify;
+      case 'openhost':
+        return this.openhost;
       case 'vercel':
       default:
         // VercelService exposes the same methods; it just lacks the `name`

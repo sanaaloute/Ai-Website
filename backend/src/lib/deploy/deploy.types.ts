@@ -1,4 +1,4 @@
-export type DeployProviderName = 'vercel' | 'docker' | 'coolify';
+export type DeployProviderName = 'vercel' | 'docker' | 'coolify' | 'openhost';
 
 export interface DeployParams {
   /** Git repository URL to build from (produced by the GitHub push step). */
@@ -12,6 +12,11 @@ export interface DeployParams {
   env?: Record<string, string>;
   /** Template framework; the docker runner auto-detects when omitted. */
   framework?: 'next' | 'vite';
+  /**
+   * User's GitHub OAuth token — used by self-hosted providers that clone from
+   * GitHub (openhost) to add a read-only deploy key when the repo is private.
+   */
+  githubToken?: string;
 }
 
 export interface DeployResult {

@@ -4,10 +4,16 @@ FROM node:24-slim AS base
 FROM base AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm config set fetch-retries 5 && \
+# Optional npm registry mirror (build arg NPM_REGISTRY, e.g.
+# https://registry.npmmirror.com where npmjs.org is slow/blocked).
+ARG NPM_REGISTRY=
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi && \
+    npm config set fetch-retries 5 && \
     npm config set fetch-timeout 120000 && \
     npm config set maxsockets 3 && \
-    for i in 1 2 3; do npm ci && break || (echo "npm ci attempt $i failed, retrying..." && sleep 10); done
+    # Retries must not mask a final failure: without the explicit exit the
+    # loop's last echo/sleep would exit 0 and cache an empty node_modules.
+    (npm ci || (sleep 10 && npm ci) || (sleep 10 && npm ci))
 
 # Rebuild the source code only when needed
 FROM base AS builder

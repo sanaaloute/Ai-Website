@@ -25,8 +25,8 @@ modifies, or deletes any other site's configuration.
 | Disk | 30 GB gp3 |
 | OS | Ubuntu 24.04 LTS with **nginx** (`sudo apt install nginx`) and **certbot** (`sudo apt install certbot`) |
 | Security group | inbound `22` (your IP), `80` + `443` (0.0.0.0/0); outbound all |
-| IP | **Elastic IP** attached; DNS A records `@`, `www`, `admin` → that IP |
-| Loopback ports | `3000`, `3001`, `4000` on 127.0.0.1 must be free — **check the other website isn't already using them** (`sudo ss -ltnp`). If it is, change the ports in `docker-compose.yml` *and* in `nginx/ai-website.*.conf` together |
+| IP | **Elastic IP** attached; DNS A records `@`, `www`, `admin`, `openhost`, and `*` (wildcard, for tenant sites) → that IP |
+| Loopback ports | `3000`, `3001`, `4000` (platform) and `8100`, `8180`, `8543`, `9190` (OpenHost) on 127.0.0.1 must be free — **check other services aren't already using them** (`sudo ss -ltnp`). If they are, change them in the root `.env` (`FRONTEND_PORT`/`ADMIN_PORT`/`BACKEND_PORT`/`OPENHOST_*_PORT`) — compose bindings and all nginx site files are rendered from there |
 
 ## 2) Bootstrap the box
 

@@ -1,0 +1,6 @@
+# Enforce LF for shell scripts and s6 service definitions — CRLF breaks them
+# inside Linux containers (entrypoint.d, s6-overlay) and on the deploy host.
+*.sh            text eol=lf
+*.bash          text eol=lf
+**/entrypoint.d/** text eol=lf
+**/s6-overlay/**   text eol=lf

@@ -15,7 +15,7 @@ import { JobTimeoutError } from '@/lib/cancellation';
 
 // Concurrency is read straight from process.env (not env()) because decorator
 // arguments evaluate at module-load time, before any validation chain runs.
-const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY ?? '4', 10);
+const WORKER_CONCURRENCY = parseInt(process.env.AGENT_WORKER_CONCURRENCY || '4', 10);
 
 /** Per-stage stats approximated from the stream's `status` events. */
 interface NodeStat {
@@ -255,9 +255,11 @@ export class AgentProcessor extends WorkerHost {
     message: string,
     publisher: (event: AgentEvent) => Promise<void>,
   ): Promise<never> {
-    await this.rateLimitService.releaseConcurrentGeneration(userId, job.id!);
     const maxAttempts = job.opts.attempts ?? 1;
     if (job.attemptsMade < maxAttempts) {
+      // The BullMQ retry continues this generation — keep the user's
+      // concurrency slot reserved so retries + new generations can't exceed
+      // the per-user cap. Released on terminal failure/cancel/success.
       await publisher({
         type: 'status',
         data: {
@@ -266,6 +268,7 @@ export class AgentProcessor extends WorkerHost {
         },
       });
     } else {
+      await this.rateLimitService.releaseConcurrentGeneration(userId, job.id!);
       await publisher({ type: 'error', data: { message } });
     }
     throw new Error(message);
@@ -299,12 +302,13 @@ export class AgentProcessor extends WorkerHost {
         // counter in onFailed already includes the just-failed attempt.
         retryCount: outcome.retryCount ?? Math.max(0, job.attemptsMade - 1),
       });
+      // Terminal failure: release the concurrency slot (kept across retries).
+      void this.rateLimitService.releaseConcurrentGeneration(job.data.userId, job.id!);
     } else {
       this.logger.warn(
         `Agent job ${job.id} failed on attempt ${job.attemptsMade}/${maxAttempts} — will retry: ${error.message}`,
       );
     }
-    void this.rateLimitService.releaseConcurrentGeneration(job.data.userId, job.id!);
   }
 
   /**

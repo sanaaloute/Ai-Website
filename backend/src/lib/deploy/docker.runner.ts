@@ -57,9 +57,10 @@ function docker(args: string[], opts?: { timeoutMs?: number }) {
 
 // Subdomains the platform itself uses (see docker-compose.selfhost.yml). A user
 // site must never squat these — the router/host would collide with the product.
-const RESERVED_SUBDOMAINS = new Set([
+export const RESERVED_SUBDOMAINS = new Set([
   'api',
   'admin',
+  'openhost',
   'www',
   'app',
   'mail',

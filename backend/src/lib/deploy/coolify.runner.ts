@@ -8,21 +8,16 @@ import {
 } from './deploy.types';
 
 /**
- * Coolify deployment provider (extension point).
+ * Coolify deployment provider (extension point, DEPRECATED).
  *
- * Coolify is a self-hosted PaaS that natively builds/runs BOTH single-container
- * (Next.js) and multi-container (Vite + PocketBase / docker-compose) sites with
- * volumes, domains and TLS. This project integrates with it over its HTTP API
- * (run Coolify as a sibling service in docker-compose.selfhost.yml and point the
- * backend at it).
+ * The maintained Coolify-API provider in this codebase is OpenHost — a Coolify
+ * fork with the same /api/v1 surface — implemented in OpenhostDeployRunner and
+ * activated with DEPLOY_PROVIDER=openhost. This stub remains only so existing
+ * DEPLOY_PROVIDER=coolify configs fail loudly with a pointer to 'openhost'
+ * instead of silently deploying nowhere.
  *
- * This runner is intentionally a thin, clearly-flagged stub: Coolify's API has
- * changed across versions and requires operator-supplied IDs (project/server/
- * environment UUIDs). Wire `COOLIFY_URL` + `COOLIFY_TOKEN` and implement the
- * calls below against your installed Coolify version's `/api/v1` to activate it.
- *
- * For a dependency-free same-server deploy of Next.js sites, prefer
- * DEPLOY_PROVIDER=docker (see DockerDeployRunner), which needs no Coolify.
+ * For self-hosted deploys, use DEPLOY_PROVIDER=openhost (the maintained
+ * Coolify-API provider implemented in OpenhostDeployRunner).
  */
 @Injectable()
 export class CoolifyDeployRunner implements DeployProvider {
@@ -45,32 +40,17 @@ export class CoolifyDeployRunner implements DeployProvider {
 
   async deploy(params: DeployParams): Promise<DeployResult> {
     const requestId = `coolify-${Date.now()}`;
-    if (!this.configured) {
-      return {
-        ok: false,
-        requestId,
-        error:
-          'Coolify deploy is not configured. Set COOLIFY_URL and COOLIFY_TOKEN, ' +
-          'implement CoolifyDeployRunner against your Coolify /api/v1, or use DEPLOY_PROVIDER=docker.',
-      };
-    }
-
-    // Sketch of the intended flow (adapt to your Coolify version):
-    //  1. POST {base}/api/v1/applications { git_repository, git_branch: 'main',
-    //     build_pack: 'dockerfile' (Next) or 'dockercompose' (Vite+PB),
-    //     domains, project_uuid, server_uuid, environment_name, ports_exposes }.
-    //  2. POST {base}/api/v1/applications/{uuid}/deploy  → returns deployment uuid.
-    //  3. Inject runtime env (DATABASE_URL / JWT_SECRET) via the env API.
     this.logger.warn(
-      `coolify.deploy(${params.projectName}) called but not implemented — ` +
-        `would deploy ${params.repoUrl} via ${env().coolifyUrl}`,
+      `coolify.deploy(${params.projectName}) called, but the coolify provider is a deprecated stub — ` +
+        `use DEPLOY_PROVIDER=openhost`,
     );
     return {
       ok: false,
       requestId,
       error:
-        'CoolifyDeployRunner is an extension point and is not implemented yet. ' +
-        'Implement it against your Coolify /api/v1 (see SELFHOST.md) or use DEPLOY_PROVIDER=docker.',
+        'The coolify deploy provider is a deprecated stub. The maintained self-hosted Coolify-API ' +
+        'provider is OpenHost: set DEPLOY_PROVIDER=openhost with OPENHOST_API_URL/OPENHOST_API_TOKEN ' +
+        '(see API_DEPLOYMENT_GUIDE.md), or use DEPLOY_PROVIDER=docker.',
     };
   }
 

@@ -1,4 +1,5 @@
 import { DeployParams, DeployProvider, DeployResult, DomainCheck } from './deploy.types';
+export declare const RESERVED_SUBDOMAINS: Set<string>;
 export declare class DockerDeployRunner implements DeployProvider {
     readonly name: "docker";
     private readonly logger;

@@ -5,6 +5,9 @@ export interface AiWebsiteDeploymentMetadata {
     vercelProjectId?: string;
     vercelDomainUrl?: string;
     vercelDeployedAt?: string;
+    openhostAppUuid?: string;
+    openhostDomainUrl?: string;
+    openhostDeployedAt?: string;
     pocketbaseUrl?: string;
     pocketbaseAdminUrl?: string;
 }
@@ -31,6 +34,9 @@ interface AiWebsiteJson {
         vercelProjectId?: string;
         vercelDomainUrl?: string;
         vercelDeployedAt?: string;
+        openhostAppUuid?: string;
+        openhostDomainUrl?: string;
+        openhostDeployedAt?: string;
         pocketbaseUrl?: string;
         pocketbaseAdminUrl?: string;
     };

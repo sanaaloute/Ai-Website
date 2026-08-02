@@ -47,6 +47,9 @@ if [[ "$GIT_PULL" -eq 1 && -d "$ROOT/.git" ]]; then
   fi
 fi
 
+# The external network is required by every compose run/up below.
+ensure_openhost_network
+
 if [[ "$NO_CACHE" -eq 1 ]]; then
   log "Building images (no cache)..."
   docker compose build --no-cache
@@ -58,7 +61,17 @@ fi
 log "Recreating changed services..."
 
 log "Running Prisma migrations (prisma migrate deploy)..."
-if ! docker compose run --rm --no-deps -T backend npx prisma migrate deploy; then
+# Supabase's pooler occasionally drops connections (P1017) — retry a few times.
+migrate_ok=0
+for attempt in 1 2 3; do
+  if docker compose run --rm --no-deps -T backend npx prisma migrate deploy; then
+    migrate_ok=1
+    break
+  fi
+  warn "Migration attempt $attempt failed — retrying in 5s..."
+  sleep 5
+done
+if [[ "$migrate_ok" -ne 1 ]]; then
   cat >&2 <<'MSG'
 
 ✗ Migration failed.
@@ -77,6 +90,10 @@ if ! docker compose run --rm --no-deps -T backend node scripts/encrypt-provider-
   log "WARNING: provider-key encryption pass failed; legacy keys still work and are re-encrypted on next read."
 fi
 ok "Migrations applied."
+
+# Optional: OpenHost deployment provider. No-op unless DEPLOY_PROVIDER=openhost
+# (or OPENHOST_ENABLED=true) in .env; fails loudly when enabled but broken.
+run_openhost_phase
 
 docker compose up -d --remove-orphans
 

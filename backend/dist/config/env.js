@@ -49,7 +49,7 @@ function buildEnv() {
     }
     const vercelToken = getEnv('VERCEL_TOKEN');
     const vercelTeamId = getEnv('VERCEL_TEAM_ID') ?? '';
-    const deployProvider = (getEnv('DEPLOY_PROVIDER') ?? 'vercel');
+    const deployProvider = (getEnv('DEPLOY_PROVIDER') ?? 'openhost');
     if (deployProvider === 'vercel') {
         if (vercelToken)
             logger.log('Deploy provider: vercel (enabled)');
@@ -57,11 +57,18 @@ function buildEnv() {
             logger.warn('Deploy provider: vercel (disabled: missing VERCEL_TOKEN)');
     }
     else if (deployProvider === 'docker') {
-        logger.log(`Deploy provider: docker (self-hosted, base domain ${getEnv('DEPLOY_BASE_DOMAIN') ?? 'localhost'})`);
+        logger.warn('Deploy provider: docker is NOT supported on this platform (no docker.sock mounted) — use DEPLOY_PROVIDER=openhost');
     }
     else if (deployProvider === 'coolify') {
         const ok = getEnv('COOLIFY_URL') && getEnv('COOLIFY_TOKEN');
         logger.log(`Deploy provider: coolify (${ok ? 'enabled' : 'disabled: missing COOLIFY_URL/COOLIFY_TOKEN'})`);
+    }
+    else if (deployProvider === 'openhost') {
+        const token = getEnv('OPENHOST_API_TOKEN');
+        if (token)
+            logger.log(`Deploy provider: openhost (enabled, ${getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080'})`);
+        else
+            logger.warn('Deploy provider: openhost (disabled: missing OPENHOST_API_TOKEN)');
     }
     const priceKeys = [
         'BASIC_MONTHLY', 'BASIC_YEARLY', 'BASIC_ONETIME', 'BASIC_ONE_TIME',
@@ -132,6 +139,8 @@ function buildEnv() {
         dockerSocket: getEnv('DOCKER_SOCKET') ?? '/var/run/docker.sock',
         coolifyUrl: getEnv('COOLIFY_URL') ?? '',
         coolifyToken: getEnv('COOLIFY_TOKEN') ?? '',
+        openhostApiUrl: getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080',
+        openhostApiToken: getEnv('OPENHOST_API_TOKEN') ?? '',
         morphApiKey: getEnv('MORPH_API_KEY') ?? '',
         adminJwtSecret,
         adminJwtAlgorithm: getEnv('ADMIN_JWT_ALGORITHM') ?? 'HS256',

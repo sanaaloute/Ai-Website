@@ -12,12 +12,14 @@ import {
 import { cn } from "@/utils/cn";
 import {
   checkVercelDomain,
+  getDeployProvider,
   addDeployCustomDomain,
   verifyDeployCustomDomain,
   extractPlanLimitError,
   type VercelDnsRecord
 } from "@/lib/api/client";
 import { useEntitlementsStore } from "@/stores/entitlementsStore";
+import { detectDeployProvider, type DeployProvider } from "@/lib/deployProvider";
 import { panelClass, DialogSurfaceDecor } from "./DialogSurfaceDecor";
 
 const CUSTOM_DOMAIN_REGEX = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
@@ -32,7 +34,7 @@ export type VercelDeployDialogProps = {
   onConfirmDeploy: (customDomain: string) => void | Promise<void>;
   deploying?: boolean;
   /** Result of the last deploy attempt. */
-  result?: { type: 'success' | 'error'; message: string } | null;
+  result?: { type: 'success' | 'error'; message: string; url?: string | null; provider?: DeployProvider } | null;
   /** Called when the user dismisses the result view. */
   onClearResult?: () => void;
 };
@@ -58,6 +60,39 @@ export function VercelDeployDialog({
   }>({});
   const isUpdate = !!existingAppUuid;
   const debounceRef = useRef<number | null>(null);
+
+  // The backend tells us the deploy provider up front (GET /api/deploy/provider),
+  // so even a first-time deploy renders the right form. Payload-based detection
+  // (deploy result / existing URL) remains as a fallback.
+  const [backendProvider, setBackendProvider] = useState<DeployProvider | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void getDeployProvider().then((res) => {
+      if (cancelled || !res.ok || !res.data.success) return;
+      const provider = detectDeployProvider({ provider: res.data.provider });
+      setBackendProvider(provider);
+      if (provider === "openhost") setDomain("");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  // Provider is only knowable from a backend payload: the deploy/status
+  // result (post-deploy) or the previously deployed URL (updates). A fresh
+  // deploy has no such payload, so the pre-deploy form keeps the
+  // Vercel-flavored *.vercel.app flow; only these two cases branch.
+  const resultProvider = result?.type === "success"
+    ? detectDeployProvider({ provider: result.provider, url: result.url })
+    : "unknown";
+  const existingProvider = detectDeployProvider(existingDomainUrl);
+  const openHostResult = resultProvider === "openhost";
+  // Self-hosted (OpenHost): the domain is derived from the project slug, so
+  // the *.vercel.app subdomain input/check is meaningless — for updates AND
+  // for fresh deploys once the backend provider is known.
+  const isOpenHostPreDeploy = !result && backendProvider === "openhost";
+  const hideSubdomainInput = isOpenHostPreDeploy || (!result && isUpdate && existingProvider === "openhost");
 
   // Custom domain (post-deploy) state
   const [customDomain, setCustomDomain] = useState("");
@@ -124,6 +159,11 @@ export function VercelDeployDialog({
   };
 
   const handleDeploy = () => {
+    // OpenHost derives the URL from the project slug server-side — no domain input.
+    if (isOpenHostPreDeploy) {
+      void onConfirmDeploy("");
+      return;
+    }
     const raw = domain.trim().toLowerCase();
     if (!raw) return;
     if (!isUpdate && domainCheck.available === false) return;
@@ -212,16 +252,26 @@ export function VercelDeployDialog({
           <DialogHeader className="space-y-2 text-left">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/25 to-teal-600/10 font-mono text-sm font-bold text-cyan-200">
-                VC
+                {openHostResult || hideSubdomainInput ? "OH" : "VC"}
               </span>
               <DialogTitle className="text-xl font-semibold tracking-tight text-zinc-50">
-                {isUpdate ? "Update Vercel Deploy" : "Deploy to Vercel"}
+                {openHostResult
+                  ? "Deployed to OpenHost"
+                  : hideSubdomainInput
+                    ? isUpdate
+                      ? "Update OpenHost Deploy"
+                      : "Deploy to OpenHost"
+                    : isUpdate
+                      ? "Update Vercel Deploy"
+                      : "Deploy to Vercel"}
               </DialogTitle>
             </div>
             <DialogDescription className="text-zinc-400">
-              {isUpdate
-                ? `This project is already deployed. Updating will redeploy the existing app with your latest code and domain settings.`
-                : `Choose a custom domain for your deployment. It will be served over HTTPS.`}
+              {isOpenHostPreDeploy && !isUpdate
+                ? "Deploy your site to OpenHost. The URL is derived from your project and shown after deployment."
+                : isUpdate
+                  ? `This project is already deployed. Updating will redeploy the existing app with your latest code and domain settings.`
+                  : `Choose a custom domain for your deployment. It will be served over HTTPS.`}
             </DialogDescription>
           </DialogHeader>
 
@@ -236,6 +286,16 @@ export function VercelDeployDialog({
               >
                 {result.message}
               </div>
+              {openHostResult && result?.url && (
+                <a
+                  href={result.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block break-all rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 font-mono text-xs text-emerald-100 transition hover:bg-emerald-500/20"
+                >
+                  {result.url}
+                </a>
+              )}
               {result.type === "success" && projectId && (
                 <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
                   <p className="text-xs font-medium text-zinc-400">Custom domain (optional)</p>
@@ -316,6 +376,24 @@ export function VercelDeployDialog({
             </div>
           ) : (
             <div className="space-y-3">
+              {hideSubdomainInput ? (
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                  <p className="text-xs font-medium text-zinc-500">Deployment URL</p>
+                  {existingDomainUrl ? (
+                    <p className="mt-0.5 break-all font-mono text-sm text-zinc-300">
+                      {existingDomainUrl}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 font-mono text-sm text-zinc-300">
+                      Assigned automatically after deployment
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-zinc-500">
+                    The domain is derived from the project slug and can&apos;t be changed here.
+                  </p>
+                </div>
+              ) : (
+                <>
               <label className="block text-xs font-medium text-zinc-400">
                 <span className="flex items-center gap-2">
                   Custom domain
@@ -358,6 +436,8 @@ export function VercelDeployDialog({
                   Current domain: {existingDomainUrl}
                 </p>
               )}
+                </>
+              )}
               <DialogFooter className="gap-2 sm:gap-2">
                 <button
                   type="button"
@@ -369,7 +449,11 @@ export function VercelDeployDialog({
                 </button>
                 <button
                   type="button"
-                  disabled={deploying || !domain.trim() || (!isUpdate && domainCheck.available === false)}
+                  disabled={
+                    deploying ||
+                    (!isOpenHostPreDeploy &&
+                      (!domain.trim() || (!isUpdate && domainCheck.available === false)))
+                  }
                   onClick={() => void handleDeploy()}
                   className="rounded-xl bg-gradient-to-r from-primary to-primary-soft px-4 py-2 text-sm font-semibold text-white shadow-soft-glow transition hover:opacity-95 disabled:opacity-50"
                 >

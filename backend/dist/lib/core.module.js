@@ -19,9 +19,11 @@ const encryption_service_1 = require("./encryption.service");
 const integration_token_service_1 = require("./integration-token.service");
 const github_service_1 = require("./github.service");
 const vercel_service_1 = require("./vercel.service");
+const openhost_service_1 = require("./openhost.service");
 const deploy_service_1 = require("./deploy/deploy.service");
-const docker_runner_1 = require("./deploy/docker.runner");
+const unsupported_docker_runner_1 = require("./deploy/unsupported-docker.runner");
 const coolify_runner_1 = require("./deploy/coolify.runner");
+const openhost_runner_1 = require("./deploy/openhost.runner");
 const redis_service_1 = require("./redis.service");
 const sandbox_state_service_1 = require("./sandbox-state.service");
 const idempotency_service_1 = require("./idempotency.service");
@@ -39,8 +41,8 @@ exports.CoreModule = CoreModule = __decorate([
     (0, common_1.Global)(),
     (0, common_1.Module)({
         controllers: [metrics_controller_1.MetricsController],
-        providers: [supabase_service_1.SupabaseService, e2b_service_1.E2BService, paddle_service_1.PaddleService, ai_gateway_service_1.AiGatewayService, provider_breaker_service_1.ProviderBreakerService, storage_service_1.StorageService, github_service_1.GithubService, vercel_service_1.VercelService, deploy_service_1.DeployService, docker_runner_1.DockerDeployRunner, coolify_runner_1.CoolifyDeployRunner, redis_service_1.RedisService, sandbox_state_service_1.SandboxStateService, idempotency_service_1.IdempotencyService, cookie_service_1.CookieService, prisma_service_1.PrismaService, encryption_service_1.EncryptionService, integration_token_service_1.IntegrationTokenService, provider_keys_service_1.ProviderKeysService, entitlements_service_1.EntitlementsService, metrics_service_1.MetricsService, { provide: core_1.APP_INTERCEPTOR, useClass: metrics_interceptor_1.MetricsInterceptor }],
-        exports: [supabase_service_1.SupabaseService, e2b_service_1.E2BService, paddle_service_1.PaddleService, ai_gateway_service_1.AiGatewayService, provider_breaker_service_1.ProviderBreakerService, storage_service_1.StorageService, github_service_1.GithubService, vercel_service_1.VercelService, deploy_service_1.DeployService, docker_runner_1.DockerDeployRunner, coolify_runner_1.CoolifyDeployRunner, redis_service_1.RedisService, sandbox_state_service_1.SandboxStateService, idempotency_service_1.IdempotencyService, cookie_service_1.CookieService, prisma_service_1.PrismaService, encryption_service_1.EncryptionService, integration_token_service_1.IntegrationTokenService, provider_keys_service_1.ProviderKeysService, entitlements_service_1.EntitlementsService, metrics_service_1.MetricsService],
+        providers: [supabase_service_1.SupabaseService, e2b_service_1.E2BService, paddle_service_1.PaddleService, ai_gateway_service_1.AiGatewayService, provider_breaker_service_1.ProviderBreakerService, storage_service_1.StorageService, github_service_1.GithubService, vercel_service_1.VercelService, openhost_service_1.OpenhostService, deploy_service_1.DeployService, unsupported_docker_runner_1.UnsupportedDockerDeployRunner, coolify_runner_1.CoolifyDeployRunner, openhost_runner_1.OpenhostDeployRunner, redis_service_1.RedisService, sandbox_state_service_1.SandboxStateService, idempotency_service_1.IdempotencyService, cookie_service_1.CookieService, prisma_service_1.PrismaService, encryption_service_1.EncryptionService, integration_token_service_1.IntegrationTokenService, provider_keys_service_1.ProviderKeysService, entitlements_service_1.EntitlementsService, metrics_service_1.MetricsService, { provide: core_1.APP_INTERCEPTOR, useClass: metrics_interceptor_1.MetricsInterceptor }],
+        exports: [supabase_service_1.SupabaseService, e2b_service_1.E2BService, paddle_service_1.PaddleService, ai_gateway_service_1.AiGatewayService, provider_breaker_service_1.ProviderBreakerService, storage_service_1.StorageService, github_service_1.GithubService, vercel_service_1.VercelService, openhost_service_1.OpenhostService, deploy_service_1.DeployService, unsupported_docker_runner_1.UnsupportedDockerDeployRunner, coolify_runner_1.CoolifyDeployRunner, openhost_runner_1.OpenhostDeployRunner, redis_service_1.RedisService, sandbox_state_service_1.SandboxStateService, idempotency_service_1.IdempotencyService, cookie_service_1.CookieService, prisma_service_1.PrismaService, encryption_service_1.EncryptionService, integration_token_service_1.IntegrationTokenService, provider_keys_service_1.ProviderKeysService, entitlements_service_1.EntitlementsService, metrics_service_1.MetricsService],
     })
 ], CoreModule);
 //# sourceMappingURL=core.module.js.map

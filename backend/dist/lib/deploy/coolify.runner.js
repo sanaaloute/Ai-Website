@@ -27,21 +27,14 @@ let CoolifyDeployRunner = CoolifyDeployRunner_1 = class CoolifyDeployRunner {
     }
     async deploy(params) {
         const requestId = `coolify-${Date.now()}`;
-        if (!this.configured) {
-            return {
-                ok: false,
-                requestId,
-                error: 'Coolify deploy is not configured. Set COOLIFY_URL and COOLIFY_TOKEN, ' +
-                    'implement CoolifyDeployRunner against your Coolify /api/v1, or use DEPLOY_PROVIDER=docker.',
-            };
-        }
-        this.logger.warn(`coolify.deploy(${params.projectName}) called but not implemented — ` +
-            `would deploy ${params.repoUrl} via ${(0, env_1.env)().coolifyUrl}`);
+        this.logger.warn(`coolify.deploy(${params.projectName}) called, but the coolify provider is a deprecated stub — ` +
+            `use DEPLOY_PROVIDER=openhost`);
         return {
             ok: false,
             requestId,
-            error: 'CoolifyDeployRunner is an extension point and is not implemented yet. ' +
-                'Implement it against your Coolify /api/v1 (see SELFHOST.md) or use DEPLOY_PROVIDER=docker.',
+            error: 'The coolify deploy provider is a deprecated stub. The maintained self-hosted Coolify-API ' +
+                'provider is OpenHost: set DEPLOY_PROVIDER=openhost with OPENHOST_API_URL/OPENHOST_API_TOKEN ' +
+                '(see API_DEPLOYMENT_GUIDE.md), or use DEPLOY_PROVIDER=docker.',
         };
     }
     async status(deploymentUuid, appUuid) {

@@ -270,6 +270,8 @@ model projects {
   vercel_domain_url      String?               @db.VarChar
   vercel_deployed_at     DateTime?             @db.Timestamp(6)
   custom_domain          String?               @db.VarChar
+  openhost_app_uuid      String?               @db.VarChar
+  openhost_domain_url    String?               @db.VarChar
   pocketbase_url         String?               @db.VarChar
   pocketbase_admin_url   String?               @db.VarChar
   agent_memories         agent_memories[]

@@ -1,11 +1,15 @@
-import { Controller, Get, Post, Query, Res, HttpStatus, Logger } from '@nestjs/common';
+import { Controller, Get, Post, Query, Res, HttpStatus, Logger, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
+import { AuthGuard } from '@/common/guards/auth.guard';
 
 @Controller('api')
 export class UtilController {
   private readonly logger = new Logger(UtilController.name);
 
+  // Authenticated: an open proxy to Google PageSpeed would be a free
+  // amplification/cost vector.
   @Get('screenshot')
+  @UseGuards(AuthGuard)
   async screenshot(@Query('url') url: string, @Res() res: Response) {
     if (!url) {
       return res.status(HttpStatus.BAD_REQUEST).json({ success: false, error: 'url query param required' });

@@ -4,11 +4,11 @@ declare const renameFileSchema: z.ZodObject<{
     from: z.ZodString;
     to: z.ZodString;
 }, "strip", z.ZodTypeAny, {
-    from: string;
     to: string;
+    from: string;
 }, {
-    from: string;
     to: string;
+    from: string;
 }>;
 export declare class RenameFileTool extends AgentTool {
     name: string;
@@ -17,11 +17,11 @@ export declare class RenameFileTool extends AgentTool {
         from: z.ZodString;
         to: z.ZodString;
     }, "strip", z.ZodTypeAny, {
-        from: string;
         to: string;
+        from: string;
     }, {
-        from: string;
         to: string;
+        from: string;
     }>;
     _call(args: z.infer<typeof renameFileSchema>): Promise<string>;
 }

@@ -45,7 +45,7 @@ export interface Env {
     vercelToken: string;
     vercelTeamId: string;
     vercelDefaultDomain: string;
-    deployProvider: 'vercel' | 'docker' | 'coolify';
+    deployProvider: 'vercel' | 'docker' | 'coolify' | 'openhost';
     deployBaseDomain: string;
     deployWorkspaceDir: string;
     siteNetwork: string;
@@ -55,6 +55,8 @@ export interface Env {
     dockerSocket: string;
     coolifyUrl: string;
     coolifyToken: string;
+    openhostApiUrl: string;
+    openhostApiToken: string;
     morphApiKey: string;
     adminJwtSecret: string;
     adminJwtAlgorithm: string;

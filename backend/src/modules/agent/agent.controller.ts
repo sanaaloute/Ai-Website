@@ -30,6 +30,7 @@ import { AgentJobService, AgentSessionData } from '@/modules/job-queue/agent-job
 import { IdempotencyService } from '@/lib/idempotency.service';
 import { RateLimitService } from '@/common/guards/rate-limit.service';
 import { AgentStreamRateLimitGuard } from '@/common/guards/rate-limit.guard';
+import { SandboxOwnershipGuard } from '@/common/guards/sandbox-ownership.guard';
 
 const WORKDIR = '/home/user/app';
 import {
@@ -134,7 +135,7 @@ export class AgentController {
   }
 
   @Post('agent-stream')
-  @UseGuards(AuthGuard, ApiKeyGuard, AgentStreamRateLimitGuard)
+  @UseGuards(AuthGuard, ApiKeyGuard, AgentStreamRateLimitGuard, SandboxOwnershipGuard)
   async agentStream(
     @CurrentUser() user: User,
     @Body() body: AgentStreamDto,
@@ -335,7 +336,7 @@ export class AgentController {
   }
 
   @Post('apply-ai-code-stream')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async applyAiCodeStream(
     @CurrentUser() _user: User,
     @Body() body: { response?: string; sandboxId?: string; packages?: string[]; idempotencyKey?: string },

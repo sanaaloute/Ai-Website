@@ -2,13 +2,15 @@
 #
 # This EC2 also runs OTHER websites behind the host's nginx, which owns
 # 0.0.0.0:80/443. This stack therefore never publishes public ports; host
-# nginx reverse-proxies our domains to the loopback bindings below:
-#   ai-web-builder.com / www  -> 127.0.0.1:3000 (frontend)
-#   /api/*, /health, /live, /ready -> 127.0.0.1:4000 (backend)
-#   admin.ai-web-builder.com  -> 127.0.0.1:3001 (admin)
+# nginx reverse-proxies our domains to the loopback bindings below. Host-side
+# ports come from the root .env (FRONTEND_PORT/ADMIN_PORT/BACKEND_PORT,
+# defaults shown):
+#   ai-web-builder.com / www  -> 127.0.0.1:${FRONTEND_PORT:-3000} (frontend)
+#   /api/*, /health, /live, /ready -> 127.0.0.1:${BACKEND_PORT:-4000} (backend)
+#   admin.ai-web-builder.com  -> 127.0.0.1:${ADMIN_PORT:-3001} (admin)
 # The nginx site config lives in nginx/ai-website.{http,https}.conf and is
 # installed into /etc/nginx/sites-available by scripts/deploy.sh (additive —
-# other sites on this nginx are never touched).
+# other sites on this nginx are never touched; ports are rendered from .env).
 name: ai-website
 
 # Shared log rotation: keep at most 3 x 10MB of json-file logs per container.
@@ -41,9 +43,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     ports:
       # Debug access from the host only; public traffic arrives via host nginx.
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
     env_file:
       - ./.env
     environment:
@@ -72,6 +77,9 @@ services:
     logging: *default-logging
     networks:
       - internal
+      # Also on the shared OpenHost network so the backend can reach the
+      # OpenHost API at http://openhost:8080 (DEPLOY_PROVIDER=openhost).
+      - openhost
 
   # Background worker: BullMQ agent-job processor + sandbox-renewal cron.
   # Same image as backend, but skips `prisma migrate deploy` (the backend
@@ -110,6 +118,9 @@ services:
     logging: *default-logging
     networks:
       - internal
+      # Same reason as the backend: the worker calls the OpenHost API when
+      # DEPLOY_PROVIDER=openhost (http://openhost:8080).
+      - openhost
 
   frontend:
     image: ai-web-builder-frontend
@@ -121,9 +132,11 @@ services:
         # Public build-time variables are baked into the Next.js bundle.
         NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-}
         NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL: ${NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL:-}
+        # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     ports:
       # Debug access from the host only; public traffic arrives via host nginx.
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     environment:
       # Runtime-only variables (server components)
       AI_WEBSITE_API_KEY_SITE_URL: ${AI_WEBSITE_API_KEY_SITE_URL:-}
@@ -156,10 +169,12 @@ services:
       args:
         # Internal Docker routing keeps admin→backend traffic inside the network
         BACKEND_API_URL: ${BACKEND_API_URL:-http://backend:4000}
+        # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     ports:
-      # Public traffic arrives via host nginx (127.0.0.1:3001 upstream).
-      # Note: container listens on 3000; 3001 is only the host-side debug port.
-      - "127.0.0.1:3001:3000"
+      # Public traffic arrives via host nginx (127.0.0.1:$ADMIN_PORT upstream).
+      # Note: container listens on 3000; $ADMIN_PORT is only the host-side port.
+      - "127.0.0.1:${ADMIN_PORT:-3001}:3000"
     depends_on:
       backend:
         condition: service_healthy
@@ -183,6 +198,12 @@ networks:
   # Private stack network (backend <-> redis, admin <-> backend, ...).
   internal:
     driver: bridge
+  # Shared with the OpenHost stack (openhost/docker-compose*.yml). Created
+  # once by scripts/openhost-bootstrap.sh:
+  #   docker network create --attachable --ipv6 openhost
+  # Only backend and worker join it; nothing else needs the OpenHost API.
+  openhost:
+    external: true
 
 volumes:
   redis_data:

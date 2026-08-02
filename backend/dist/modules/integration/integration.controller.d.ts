@@ -37,6 +37,10 @@ export declare class IntegrationController {
         success: boolean;
         disconnected: boolean;
     }>;
+    deployProvider(): Promise<{
+        success: boolean;
+        provider: "vercel" | "docker" | "coolify" | "openhost";
+    }>;
     checkDomain(domain: string): Promise<{
         available: boolean;
         message: string;
@@ -49,7 +53,17 @@ export declare class IntegrationController {
         customDomain?: string;
         projectId?: string;
         idempotencyKey?: string;
-    }): Promise<import("../../lib/deploy/deploy.types").DeployResult>;
+    }): Promise<{
+        provider: import("../../lib/deploy/deploy.types").DeployProviderName;
+        ok: boolean;
+        appUuid?: string;
+        deploymentUuid?: string;
+        domainUrl?: string;
+        projectUrl?: string;
+        isUpdate?: boolean;
+        requestId?: string;
+        error?: string;
+    }>;
     vercelStatus(deploymentUuid: string, appUuid: string): Promise<Record<string, unknown>>;
     addCustomDomain(user: User, body: {
         projectId?: string;

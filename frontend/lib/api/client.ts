@@ -537,6 +537,57 @@ export async function restoreLocalProject(projectId: string, sandboxId: string) 
   }>('/projects/restore-local', { projectId, sandboxId }, 'restoreLocalProject');
 }
 
+// ─── Managed project database APIs ─────────────────────────────────────
+
+export interface ProjectDatabase {
+  schemaName: string;
+  roleName: string;
+  status: string;
+  createdAt: string;
+  /**
+   * Full connection string. Present ONLY on the provision response — the
+   * status endpoint never returns credentials, so it must be stored safely
+   * when first shown.
+   */
+  connectionString?: string;
+}
+
+/** Provision (idempotent) a managed Postgres database for the project. */
+export async function provisionProjectDatabase(projectId: string) {
+  return apiPost<{ success: boolean; database: ProjectDatabase }>(
+    `/projects/${encodeURIComponent(projectId)}/database`,
+    undefined,
+    'provisionProjectDatabase'
+  );
+}
+
+/**
+ * Fetch the managed database status for the project.
+ * A 404 ("no database provisioned") is normalized to a typed "none" state
+ * (`{ success: true, database: null }`) instead of an error.
+ */
+export async function getProjectDatabase(
+  projectId: string
+): Promise<SafeFetchResult<{ success: boolean; database: ProjectDatabase | null }>> {
+  const result = await apiGet<{ success: boolean; database: ProjectDatabase }>(
+    `/projects/${encodeURIComponent(projectId)}/database`,
+    'getProjectDatabase'
+  );
+  if (!result.ok && result.status === 404) {
+    return { ok: true, status: result.status, data: { success: true, database: null } };
+  }
+  return result;
+}
+
+/** Delete the managed database. 404 surfaces as a normal error result. */
+export async function deleteProjectDatabase(projectId: string) {
+  return apiDelete<{ success: boolean; projectId: string }>(
+    `/projects/${encodeURIComponent(projectId)}/database`,
+    undefined,
+    'deleteProjectDatabase'
+  );
+}
+
 // ─── Snapshot APIs ──────────────────────────────────────────────────────
 
 export async function saveSnapshot(payload: {
@@ -838,10 +889,18 @@ export async function getVercelStatus(params: { deploymentUuid: string; appUuid:
     success: boolean;
     app?: { status?: string; domains?: string[] };
     latestDeployment?: { status?: string; commit_message?: string; finished_at?: string };
+    /** Self-hosted (OpenHost) deploys: deployed URL + provider, present once ready. */
+    domainUrl?: string;
+    url?: string;
+    provider?: string;
   }>(
     `/vercel/status?deploymentUuid=${encodeURIComponent(params.deploymentUuid)}&appUuid=${encodeURIComponent(params.appUuid)}`,
     'getVercelStatus'
   );
+}
+
+export async function getDeployProvider() {
+  return apiGet<{ success: boolean; provider: string }>('/deploy/provider', 'getDeployProvider');
 }
 
 export async function checkVercelDomain(domain: string, projectId?: string) {
@@ -868,6 +927,8 @@ export async function deployToVercel(body: {
     domainUrl: string;
     isUpdate: boolean;
     requestId: string;
+    /** Present when the backend reports the deploy provider (e.g. 'vercel' | 'openhost'). */
+    provider?: string;
   }>(
     '/vercel/deploy',
     { ...rest, customDomain: frontendDomain },

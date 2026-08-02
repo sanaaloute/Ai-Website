@@ -11,6 +11,7 @@ import {
   Generation,
   GenerationMetrics,
   QueueMetrics,
+  DeadJobListResponse,
   SandboxInventory,
 } from "@/lib/types";
 import { useAuthStore } from "@/store/auth-store";
@@ -281,6 +282,27 @@ export async function fetchGenerationMetrics(): Promise<GenerationMetrics> {
 
 export async function fetchQueueMetrics(): Promise<QueueMetrics> {
   return fetchJson<QueueMetrics>(`${API_BASE}/queue`);
+}
+
+export async function fetchDlqJobs(
+  limit = 20,
+  offset = 0
+): Promise<DeadJobListResponse> {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  params.set("offset", String(offset));
+  return fetchJson<DeadJobListResponse>(
+    `${API_BASE}/queue/dlq?${params.toString()}`
+  );
+}
+
+export async function requeueDlqJob(
+  id: string
+): Promise<{ success: boolean; jobId: string }> {
+  return fetchJson<{ success: boolean; jobId: string }>(
+    `${API_BASE}/queue/dlq/${id}/requeue`,
+    { method: "POST" }
+  );
 }
 
 export async function fetchSandboxInventory(): Promise<SandboxInventory> {

@@ -205,6 +205,16 @@ export class IntegrationController {
   }
 
   // ---------------------------------------------------------------------------
+  // Deploy provider discovery (lets the UI adapt before the first deploy)
+  // ---------------------------------------------------------------------------
+
+  @Get('deploy/provider')
+  @UseGuards(AuthGuard)
+  async deployProvider() {
+    return { success: true, provider: env().deployProvider };
+  }
+
+  // ---------------------------------------------------------------------------
   // Vercel deploy
   // ---------------------------------------------------------------------------
 
@@ -275,6 +285,9 @@ export class IntegrationController {
           projectName,
           customDomain: body.customDomain,
           projectId: body.projectId,
+          // Self-hosted repo-based providers (openhost) use this to add a
+          // deploy key when the repository is private.
+          githubToken,
         });
 
         if (!result.ok) {
@@ -288,28 +301,44 @@ export class IntegrationController {
           const appUuid = String(result.appUuid);
           const finalDomainUrl = String(result.domainUrl || domainUrl);
           const deployedAt = new Date().toISOString();
+          const isOpenhost = this.deploy.activeProvider === 'openhost';
           await this.supabase.admin
             .from('projects')
-            .update({
-              vercel_project_id: appUuid,
-              vercel_domain_url: finalDomainUrl,
-              vercel_deployed_at: deployedAt,
-            })
+            .update(
+              isOpenhost
+                ? {
+                    openhost_app_uuid: appUuid,
+                    openhost_domain_url: finalDomainUrl,
+                  }
+                : {
+                    vercel_project_id: appUuid,
+                    vercel_domain_url: finalDomainUrl,
+                    vercel_deployed_at: deployedAt,
+                  },
+            )
             .eq('id', body.projectId)
             .eq('user_id', user.id);
 
           await this.projectService.upsertAiWebsiteJson(user.id, body.projectId, {
             project: { name: projectName },
-            deployment: {
-              platform: this.deploy.activeProvider,
-              githubRepoUrl: repoUrl,
-              vercelProjectId: appUuid,
-              vercelDomainUrl: finalDomainUrl,
-              vercelDeployedAt: deployedAt,
-            },
+            deployment: isOpenhost
+              ? {
+                  platform: this.deploy.activeProvider,
+                  githubRepoUrl: repoUrl,
+                  openhostAppUuid: appUuid,
+                  openhostDomainUrl: finalDomainUrl,
+                  openhostDeployedAt: deployedAt,
+                }
+              : {
+                  platform: this.deploy.activeProvider,
+                  githubRepoUrl: repoUrl,
+                  vercelProjectId: appUuid,
+                  vercelDomainUrl: finalDomainUrl,
+                  vercelDeployedAt: deployedAt,
+                },
           });
         }
-        return result;
+        return { ...result, provider: this.deploy.activeProvider };
       },
       86400,
     );
@@ -347,9 +376,9 @@ export class IntegrationController {
   /**
    * POST /api/deploy/custom-domain { projectId, domain }
    * 'vercel' provider → same as /api/vercel/custom-domain.
-   * Self-hosted ('docker') → persist the domain on the projects row (the docker
-   * runner adds a Traefik router for it on the next deploy) and return the DNS
-   * A-record instructions pointing at this server's public IP.
+   * Self-hosted ('docker' | 'openhost') → persist the domain on the projects row
+   * (the deploy runner adds it to the site's routed domains on the next deploy)
+   * and return the DNS A-record instructions pointing at this server's public IP.
    */
   @Post('deploy/custom-domain')
   @UseGuards(AuthGuard)
@@ -396,11 +425,11 @@ export class IntegrationController {
   /**
    * POST /api/deploy/custom-domain/verify { projectId, domain }
    * 'vercel' provider → same as /api/vercel/custom-domain/verify.
-   * Self-hosted ('docker') → resolve the domain's A/AAAA records and compare
-   * against this server's public IP. Limits: DNS propagation delay means a
-   * freshly created record can fail for minutes; from inside a NAT the public
-   * IP may not hairpin back, but verification is DNS-based so that does not
-   * affect the result — only the comparison with SITE_PUBLIC_IP matters.
+   * Self-hosted ('docker' | 'openhost') → resolve the domain's A/AAAA records
+   * and compare against this server's public IP. Limits: DNS propagation delay
+   * means a freshly created record can fail for minutes; from inside a NAT the
+   * public IP may not hairpin back, but verification is DNS-based so that does
+   * not affect the result — only the comparison with SITE_PUBLIC_IP matters.
    */
   @Post('deploy/custom-domain/verify')
   @UseGuards(AuthGuard)

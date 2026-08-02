@@ -92,8 +92,8 @@ export interface Env {
   vercelTeamId: string;
   vercelDefaultDomain: string;
 
-  // Deployment target: 'vercel' (managed) or self-hosted ('docker' | 'coolify')
-  deployProvider: 'vercel' | 'docker' | 'coolify';
+  // Deployment target: 'vercel' (managed) or self-hosted ('docker' | 'coolify' | 'openhost')
+  deployProvider: 'vercel' | 'docker' | 'coolify' | 'openhost';
   deployBaseDomain: string;
   deployWorkspaceDir: string;
   siteNetwork: string;
@@ -103,6 +103,8 @@ export interface Env {
   dockerSocket: string;
   coolifyUrl: string;
   coolifyToken: string;
+  openhostApiUrl: string;
+  openhostApiToken: string;
 
   morphApiKey: string;
 
@@ -170,15 +172,19 @@ export function buildEnv(): Env {
   const vercelToken = getEnv('VERCEL_TOKEN');
   const vercelTeamId = getEnv('VERCEL_TEAM_ID') ?? '';
 
-  const deployProvider = (getEnv('DEPLOY_PROVIDER') ?? 'vercel') as Env['deployProvider'];
+  const deployProvider = (getEnv('DEPLOY_PROVIDER') ?? 'openhost') as Env['deployProvider'];
   if (deployProvider === 'vercel') {
     if (vercelToken) logger.log('Deploy provider: vercel (enabled)');
     else logger.warn('Deploy provider: vercel (disabled: missing VERCEL_TOKEN)');
   } else if (deployProvider === 'docker') {
-    logger.log(`Deploy provider: docker (self-hosted, base domain ${getEnv('DEPLOY_BASE_DOMAIN') ?? 'localhost'})`);
+    logger.warn('Deploy provider: docker is NOT supported on this platform (no docker.sock mounted) — use DEPLOY_PROVIDER=openhost');
   } else if (deployProvider === 'coolify') {
     const ok = getEnv('COOLIFY_URL') && getEnv('COOLIFY_TOKEN');
     logger.log(`Deploy provider: coolify (${ok ? 'enabled' : 'disabled: missing COOLIFY_URL/COOLIFY_TOKEN'})`);
+  } else if (deployProvider === 'openhost') {
+    const token = getEnv('OPENHOST_API_TOKEN');
+    if (token) logger.log(`Deploy provider: openhost (enabled, ${getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080'})`);
+    else logger.warn('Deploy provider: openhost (disabled: missing OPENHOST_API_TOKEN)');
   }
 
   const priceKeys = [
@@ -260,6 +266,8 @@ export function buildEnv(): Env {
     dockerSocket: getEnv('DOCKER_SOCKET') ?? '/var/run/docker.sock',
     coolifyUrl: getEnv('COOLIFY_URL') ?? '',
     coolifyToken: getEnv('COOLIFY_TOKEN') ?? '',
+    openhostApiUrl: getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080',
+    openhostApiToken: getEnv('OPENHOST_API_TOKEN') ?? '',
 
     morphApiKey: getEnv('MORPH_API_KEY') ?? '',
 

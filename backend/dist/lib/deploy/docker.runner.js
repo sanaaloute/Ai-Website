@@ -40,7 +40,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 var DockerDeployRunner_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DockerDeployRunner = void 0;
+exports.DockerDeployRunner = exports.RESERVED_SUBDOMAINS = void 0;
 const common_1 = require("@nestjs/common");
 const node_child_process_1 = require("node:child_process");
 const node_crypto_1 = require("node:crypto");
@@ -77,9 +77,10 @@ function run(cmd, args, opts = {}) {
 function docker(args, opts) {
     return run('docker', args, opts);
 }
-const RESERVED_SUBDOMAINS = new Set([
+exports.RESERVED_SUBDOMAINS = new Set([
     'api',
     'admin',
+    'openhost',
     'www',
     'app',
     'mail',
@@ -332,7 +333,7 @@ let DockerDeployRunner = DockerDeployRunner_1 = class DockerDeployRunner {
         return `site-${slug}`;
     }
     isReserved(slug) {
-        return RESERVED_SUBDOMAINS.has(slug);
+        return exports.RESERVED_SUBDOMAINS.has(slug);
     }
     useTls(domain) {
         return !/(^|\.)localhost$/.test(domain) && domain !== '127.0.0.1';

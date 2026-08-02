@@ -17,13 +17,15 @@ const vercel_service_1 = require("../vercel.service");
 const prisma_service_1 = require("../prisma.service");
 const encryption_service_1 = require("../encryption.service");
 const database_utils_1 = require("../../modules/database/database.utils");
-const docker_runner_1 = require("./docker.runner");
 const coolify_runner_1 = require("./coolify.runner");
+const openhost_runner_1 = require("./openhost.runner");
+const unsupported_docker_runner_1 = require("./unsupported-docker.runner");
 let DeployService = DeployService_1 = class DeployService {
-    constructor(vercel, docker, coolify, prisma, encryption) {
+    constructor(vercel, unsupportedDocker, coolify, openhost, prisma, encryption) {
         this.vercel = vercel;
-        this.docker = docker;
+        this.unsupportedDocker = unsupportedDocker;
         this.coolify = coolify;
+        this.openhost = openhost;
         this.prisma = prisma;
         this.encryption = encryption;
         this.logger = new common_1.Logger(DeployService_1.name);
@@ -83,9 +85,11 @@ let DeployService = DeployService_1 = class DeployService {
     provider() {
         switch ((0, env_1.env)().deployProvider) {
             case 'docker':
-                return this.docker;
+                return this.unsupportedDocker;
             case 'coolify':
                 return this.coolify;
+            case 'openhost':
+                return this.openhost;
             case 'vercel':
             default:
                 return this.vercel;
@@ -96,8 +100,9 @@ exports.DeployService = DeployService;
 exports.DeployService = DeployService = DeployService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [vercel_service_1.VercelService,
-        docker_runner_1.DockerDeployRunner,
+        unsupported_docker_runner_1.UnsupportedDockerDeployRunner,
         coolify_runner_1.CoolifyDeployRunner,
+        openhost_runner_1.OpenhostDeployRunner,
         prisma_service_1.PrismaService,
         encryption_service_1.EncryptionService])
 ], DeployService);

@@ -49,6 +49,12 @@ export declare class GithubService {
         accessToken?: string;
         refreshToken?: string;
     }>;
+    addDeployKey(accessToken: string, repoFullName: string, publicKey: string, title: string, refreshToken?: string): Promise<{
+        ok: boolean;
+        error?: string;
+        accessToken?: string;
+        refreshToken?: string;
+    }>;
     private findOrCreateRepo;
     private commitFiles;
     private normalizeRepo;

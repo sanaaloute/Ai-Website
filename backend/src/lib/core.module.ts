@@ -10,9 +10,11 @@ import { EncryptionService } from './encryption.service';
 import { IntegrationTokenService } from './integration-token.service';
 import { GithubService } from './github.service';
 import { VercelService } from './vercel.service';
+import { OpenhostService } from './openhost.service';
 import { DeployService } from './deploy/deploy.service';
-import { DockerDeployRunner } from './deploy/docker.runner';
+import { UnsupportedDockerDeployRunner } from './deploy/unsupported-docker.runner';
 import { CoolifyDeployRunner } from './deploy/coolify.runner';
+import { OpenhostDeployRunner } from './deploy/openhost.runner';
 
 import { RedisService } from './redis.service';
 import { SandboxStateService } from './sandbox-state.service';
@@ -28,7 +30,7 @@ import { MetricsInterceptor } from './metrics.interceptor';
 @Global()
 @Module({
   controllers: [MetricsController],
-  providers: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, DeployService, DockerDeployRunner, CoolifyDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }],
-  exports: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, DeployService, DockerDeployRunner, CoolifyDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService],
+  providers: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }],
+  exports: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService],
 })
 export class CoreModule {}
