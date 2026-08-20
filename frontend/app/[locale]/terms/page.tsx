@@ -1,6 +1,6 @@
-import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { LegalPage } from "@/components/legal/LegalPage";
+import { Link } from "@/i18n/navigation";
 import { canonicalAlternates } from "@/lib/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
@@ -14,7 +14,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export default function TermsPage() {
-  const t = useTranslations("legal");
   return (
     <LegalPage titleKey="terms">
       <section>
@@ -67,7 +66,7 @@ export default function TermsPage() {
           basis. You authorize us to charge your selected payment method. You may cancel your subscription
           at any time from your account or billing portal; cancellation takes effect at the end of the
           current billing period. All fees are non-refundable unless otherwise required by law. See our{" "}
-          <a href="/refund-policy" className="underline hover:text-white">Refund Policy</a> for details.
+          <Link href="/refund-policy" className="underline hover:text-white">Refund Policy</Link> for details.
         </p>
       </section>
 

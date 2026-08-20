@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { signInWithEmail, signUpWithEmail } from "@/lib/auth/backendAuth";
 import LoginEmailForm from "@/components/landing/LoginEmailForm";
 import LanguageSwitcher from "@/components/landing/LanguageSwitcher";
@@ -12,6 +12,7 @@ type Mode = "login" | "register" | "forgot";
 
 export default function LoginSection() {
   const t = useTranslations("loginSection");
+  const locale = useLocale();
   const [mode, setMode] = useState<Mode>("login");
   const [loading, setLoading] = useState(false);
   const [redirectingHome, setRedirectingHome] = useState(false);
@@ -51,7 +52,7 @@ export default function LoginSection() {
           setMessage(t("loginSuccess"));
           setRedirectingHome(true);
           window.setTimeout(() => {
-            window.location.assign("/");
+            window.location.assign(`/${locale}`);
           }, 1100);
         } else {
           setIsSuccessMessage(true);

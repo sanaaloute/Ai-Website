@@ -20,7 +20,6 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Server,
   AlertCircle,
   Percent,
   Coins,
@@ -79,21 +78,21 @@ export default function GenerationsPage() {
     () => [
       {
         accessorKey: "createdAt",
-        header: "Created",
+        header: t("generations.columns.created"),
         cell: ({ getValue }) => new Date(getValue<string>()).toLocaleString(),
       },
       {
         accessorKey: "userId",
-        header: "User",
+        header: t("generations.columns.user"),
         cell: ({ getValue }) => {
           const v = getValue<string>();
           return `${v.slice(0, 8)}...`;
         },
       },
-      { accessorKey: "workflow", header: "Workflow" },
+      { accessorKey: "workflow", header: t("generations.columns.workflow") },
       {
         accessorKey: "status",
-        header: "Status",
+        header: t("generations.columns.status"),
         cell: ({ getValue }) => {
           const v = getValue<string>();
           const color = STATUS_COLORS[v] ?? "#94A3B8";
@@ -107,7 +106,7 @@ export default function GenerationsPage() {
       },
       {
         id: "duration",
-        header: "Duration",
+        header: t("generations.columns.duration"),
         cell: ({ row }) => {
           const started = row.original.startedAt;
           const completed = row.original.completedAt;
@@ -118,48 +117,48 @@ export default function GenerationsPage() {
       },
       {
         accessorKey: "error",
-        header: "Error",
+        header: t("generations.columns.error"),
         cell: ({ getValue }) => {
           const v = getValue<string | null>();
           return v ? <span className="text-red-400 truncate max-w-[200px] block" title={v}>{v}</span> : "—";
         },
       },
     ],
-    []
+    [t]
   );
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-white">
-          Generations
+          {t("generations.title")}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Monitor active generations, queue depth, and sandbox inventory.
+          {t("generations.subtitle")}
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
-          title="30-day generations"
+          title={t("generations.kpi.total30d")}
           value={metrics?.total ?? 0}
           icon={<Activity className="h-5 w-5" />}
           color="cyan"
         />
         <KPICard
-          title="Completed"
+          title={t("generations.kpi.completed")}
           value={metrics?.completed ?? 0}
           icon={<CheckCircle2 className="h-5 w-5" />}
           color="emerald"
         />
         <KPICard
-          title="Failed"
+          title={t("generations.kpi.failed")}
           value={metrics?.failed ?? 0}
           icon={<XCircle className="h-5 w-5" />}
           color="amber"
         />
         <KPICard
-          title="Avg duration"
+          title={t("generations.kpi.avgDuration")}
           value={metrics?.avgDurationSeconds ?? 0}
           icon={<Clock className="h-5 w-5" />}
           color="purple"
@@ -168,27 +167,27 @@ export default function GenerationsPage() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
-          title="Success rate (24h)"
-          value={metrics?.successRate?.last24h ?? 0}
+          title={t("generations.kpi.successRate24h")}
+          value={metrics?.successRate?.last24h ?? null}
           isPercent
           icon={<Percent className="h-5 w-5" />}
           color="emerald"
         />
         <KPICard
-          title="Success rate (7d)"
-          value={metrics?.successRate?.last7d ?? 0}
+          title={t("generations.kpi.successRate7d")}
+          value={metrics?.successRate?.last7d ?? null}
           isPercent
           icon={<Percent className="h-5 w-5" />}
           color="cyan"
         />
         <KPICard
-          title="Avg tokens / generation"
+          title={t("generations.kpi.avgTokens")}
           value={metrics?.avgTotalTokens ?? 0}
           icon={<Coins className="h-5 w-5" />}
           color="purple"
         />
         <KPICard
-          title="Retry rate"
+          title={t("generations.kpi.retryRate")}
           value={metrics?.retryRate ?? 0}
           isPercent
           icon={<RotateCcw className="h-5 w-5" />}
@@ -197,7 +196,7 @@ export default function GenerationsPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ChartCard title="Daily generation trend">
+        <ChartCard title={t("generations.charts.dailyTrend")}>
           <ResponsiveContainer width="100%" height={240}>
             <LineChart data={metrics?.dailyTrend ?? []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
@@ -208,22 +207,22 @@ export default function GenerationsPage() {
                 labelStyle={{ color: "#E2E8F0" }}
               />
               <Legend />
-              <Line type="monotone" dataKey="total" name="Total" stroke="#00E5FF" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="completed" name="Completed" stroke="#10B981" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="failed" name="Failed" stroke="#EF4444" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="total" name={t("generations.series.total")} stroke="#00E5FF" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="completed" name={t("generations.series.completed")} stroke="#10B981" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="failed" name={t("generations.series.failed")} stroke="#EF4444" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Queue state">
+        <ChartCard title={t("generations.charts.queueState")}>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart
               data={[
-                { name: "Waiting", value: queue?.counts.waiting ?? 0 },
-                { name: "Active", value: queue?.counts.active ?? 0 },
-                { name: "Completed", value: queue?.counts.completed ?? 0 },
-                { name: "Failed", value: queue?.counts.failed ?? 0 },
-                { name: "Delayed", value: queue?.counts.delayed ?? 0 },
+                { name: t("generations.queueStates.waiting"), value: queue?.counts.waiting ?? 0 },
+                { name: t("generations.queueStates.active"), value: queue?.counts.active ?? 0 },
+                { name: t("generations.queueStates.completed"), value: queue?.counts.completed ?? 0 },
+                { name: t("generations.queueStates.failed"), value: queue?.counts.failed ?? 0 },
+                { name: t("generations.queueStates.delayed"), value: queue?.counts.delayed ?? 0 },
               ]}
             >
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
@@ -239,15 +238,15 @@ export default function GenerationsPage() {
         </ChartCard>
       </div>
 
-      <ChartCard title={`Top failing nodes (30d) — p95 duration ${Math.round((metrics?.p95DurationMs ?? 0) / 1000)}s`}>
+      <ChartCard title={t("generations.charts.topFailingNodes", { seconds: Math.round((metrics?.p95DurationMs ?? 0) / 1000) })}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="text-xs uppercase text-muted-foreground border-b border-white/5">
               <tr>
-                <th className="py-2 pr-4">Node</th>
-                <th className="py-2 pr-4">Attempts</th>
-                <th className="py-2 pr-4">Failures</th>
-                <th className="py-2">Failure rate</th>
+                <th className="py-2 pr-4">{t("generations.failingNodes.node")}</th>
+                <th className="py-2 pr-4">{t("generations.failingNodes.attempts")}</th>
+                <th className="py-2 pr-4">{t("generations.failingNodes.failures")}</th>
+                <th className="py-2">{t("generations.failingNodes.failureRate")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -266,7 +265,7 @@ export default function GenerationsPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="py-4 text-muted-foreground">No node failures recorded.</td>
+                  <td colSpan={4} className="py-4 text-muted-foreground">{t("generations.failingNodes.empty")}</td>
                 </tr>
               )}
             </tbody>
@@ -274,16 +273,16 @@ export default function GenerationsPage() {
         </div>
       </ChartCard>
 
-      <ChartCard title={`Sandboxes (${sandboxes?.healthy ?? 0}/${sandboxes?.total ?? 0} healthy)`}>
+      <ChartCard title={t("generations.charts.sandboxes", { healthy: sandboxes?.healthy ?? 0, total: sandboxes?.total ?? 0 })}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="text-xs uppercase text-muted-foreground border-b border-white/5">
               <tr>
-                <th className="py-2 pr-4">Sandbox ID</th>
-                <th className="py-2 pr-4">Created</th>
-                <th className="py-2 pr-4">Expires in</th>
-                <th className="py-2 pr-4">Renewing</th>
-                <th className="py-2">Health</th>
+                <th className="py-2 pr-4">{t("generations.sandboxes.id")}</th>
+                <th className="py-2 pr-4">{t("generations.sandboxes.created")}</th>
+                <th className="py-2 pr-4">{t("generations.sandboxes.expiresIn")}</th>
+                <th className="py-2 pr-4">{t("generations.sandboxes.renewing")}</th>
+                <th className="py-2">{t("generations.sandboxes.health")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
@@ -293,19 +292,19 @@ export default function GenerationsPage() {
                     <td className="py-2 pr-4 font-mono text-xs">{s.sandboxId}</td>
                     <td className="py-2 pr-4">{new Date(s.createdAt).toLocaleString()}</td>
                     <td className="py-2 pr-4">{s.expiresInMinutes}m</td>
-                    <td className="py-2 pr-4">{s.renewing ? "Yes" : "No"}</td>
+                    <td className="py-2 pr-4">{s.renewing ? t("generations.sandboxes.yes") : t("generations.sandboxes.no")}</td>
                     <td className="py-2">
                       {s.healthy ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> Healthy</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle2 className="h-3.5 w-3.5" /> {t("generations.sandboxes.healthy")}</span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-red-400"><AlertCircle className="h-3.5 w-3.5" /> Unhealthy</span>
+                        <span className="inline-flex items-center gap-1 text-red-400"><AlertCircle className="h-3.5 w-3.5" /> {t("generations.sandboxes.unhealthy")}</span>
                       )}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={5} className="py-4 text-muted-foreground">No sandboxes found.</td>
+                  <td colSpan={5} className="py-4 text-muted-foreground">{t("generations.sandboxes.empty")}</td>
                 </tr>
               )}
             </tbody>
@@ -315,18 +314,18 @@ export default function GenerationsPage() {
 
       <div className="space-y-4">
         <div className="flex items-center gap-3">
-          <label className="text-sm text-muted-foreground">Filter by status:</label>
+          <label className="text-sm text-muted-foreground">{t("generations.filter.label")}</label>
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             className="rounded-md border border-white/10 bg-background px-3 py-1.5 text-sm text-white"
           >
-            <option value="">All</option>
-            <option value="started">Started</option>
-            <option value="completed">Completed</option>
-            <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="budget_exhausted">Budget exhausted</option>
+            <option value="">{t("generations.filter.all")}</option>
+            <option value="started">{t("generations.filter.started")}</option>
+            <option value="completed">{t("generations.filter.completed")}</option>
+            <option value="failed">{t("generations.filter.failed")}</option>
+            <option value="cancelled">{t("generations.filter.cancelled")}</option>
+            <option value="budget_exhausted">{t("generations.filter.budgetExhausted")}</option>
           </select>
         </div>
 

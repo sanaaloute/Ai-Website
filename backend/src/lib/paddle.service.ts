@@ -88,10 +88,15 @@ export class PaddleService {
 
     const customer = await this.getOrCreateCustomer(params.userId);
 
+    // Paddle Billing transactions accept a single checkout redirect URL
+    // (checkout.url = post-checkout success redirect); there is no cancel-url
+    // field on the transaction create payload, so cancelUrl is not forwarded.
+    const successUrl = this.sanitizeCheckoutUrl(params.successUrl);
     const transaction = await this.paddle.transactions.create({
       items: [{ priceId: params.priceId, quantity: 1 }],
       customerId: customer.id,
       collectionMode: 'automatic',
+      ...(successUrl ? { checkout: { url: successUrl } } : {}),
     } as unknown as Parameters<Paddle['transactions']['create']>[0]);
 
     // The Paddle transaction response exposes the checkout URL as `checkout.url`.
@@ -136,7 +141,8 @@ export class PaddleService {
     const subscriptionId = this.extractSubscriptionIdFromTransaction(data);
     const status = this.extractStatusFromTransaction(data);
     const plan = this.extractPlanFromTransaction(data);
-    await this.supabase.updateSubscriptionFromPaddle(customerId, { id: subscriptionId, status, plan }, status, plan);
+    // One-time payments fall back to the transaction id as the row key.
+    await this.supabase.updateSubscriptionFromPaddle(customerId, { id: subscriptionId ?? transactionId, status, plan }, status, plan);
     return true;
   }
 
@@ -192,13 +198,16 @@ export class PaddleService {
       const transaction = data;
       const customerId = (transaction.customerId as string) ?? this.extractCustomerIdFromTransaction(transaction);
       const subscriptionId = this.extractSubscriptionIdFromTransaction(transaction);
+      // One-time payments have no subscription; key their row on the unique
+      // Paddle transaction id so repeat purchases don't overwrite one row.
+      const rowKey = subscriptionId ?? String(transaction.id ?? '');
       const status = eventType === EventName.TransactionCompleted ? 'active' : 'past_due';
       const plan = this.extractPlanFromTransaction(transaction);
       const billingInterval = this.extractBillingInterval(transaction);
 
       await this.upsertSubscriptionState(
         customerId,
-        subscriptionId ?? '',
+        rowKey,
         status,
         plan,
         billingInterval,
@@ -371,6 +380,17 @@ export class PaddleService {
 
   private extractCustomerIdFromTransaction(transaction: Record<string, unknown>): string {
     return String(transaction.customerId ?? transaction.customer_id ?? '');
+  }
+
+  /** Only absolute http(s) URLs are forwarded to Paddle as checkout redirect. */
+  private sanitizeCheckoutUrl(url: string | undefined): string | null {
+    if (typeof url !== 'string' || !url) return null;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : null;
+    } catch {
+      return null;
+    }
   }
 
   private stubCheckoutUrl(): string {

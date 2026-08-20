@@ -14,9 +14,8 @@ import {
   Bar,
   Cell,
 } from "recharts";
-import { Activity, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { ChartCard } from "@/components/dashboard/chart-card";
-import { Badge } from "@/components/ui/badge";
 import { fetchBehavior } from "@/lib/api/client";
 import { useTranslation, useFormatters, useMockLabels } from "@/lib/i18n";
 

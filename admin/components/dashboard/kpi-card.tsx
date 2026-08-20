@@ -8,7 +8,7 @@ import { useTranslation } from "@/lib/i18n";
 
 interface KPICardProps {
   title: string;
-  value: number;
+  value: number | null;
   change?: number;
   prefix?: string;
   suffix?: string;
@@ -67,7 +67,11 @@ export function KPICard({
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">{title}</p>
           <p className="text-3xl font-bold text-white tracking-tight">
-            <AnimatedNumber value={value} isCurrency={isCurrency} isPercent={isPercent} />
+            {value === null ? (
+              t("common.notAvailable")
+            ) : (
+              <AnimatedNumber value={value} isCurrency={isCurrency} isPercent={isPercent} />
+            )}
           </p>
           {change !== undefined && (
             <div className="flex items-center gap-1 text-xs">

@@ -12,6 +12,8 @@
 - [Project](#project)
 - [Billing](#billing)
 - [Integrations](#integrations)
+- [Templates](#templates)
+- [MCP](#mcp)
 - [Utility](#utility)
 - [System](#system)
 - [Common Status Codes](#common-status-codes)
@@ -124,6 +126,98 @@ Update profile fields (partial update).
 ```json
 {
   "ok": true
+}
+```
+
+---
+
+### `GET /api/llm-providers`
+
+List the available LLM providers and their models.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "ok": true,
+  "providers": [
+    { "id": "openai", "label": "OpenAI", "keySiteUrl": "https://platform.openai.com/api-keys", "models": ["gpt-5"] }
+  ]
+}
+```
+
+---
+
+### `GET /api/provider-keys`
+
+List the user's stored LLM provider API keys (previews only, never full keys).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "ok": true,
+  "activeProvider": "openai",
+  "keys": [
+    { "provider": "openai", "keyPreview": "sk-...xYzA" }
+  ]
+}
+```
+
+---
+
+### `PUT /api/provider-keys/:provider`
+
+Save or update the user's API key for a provider. `provider` must be one of the ids from `GET /api/llm-providers`.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "api_key": "sk-xxxxxxxxxxxxxxxx"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "provider": "openai",
+  "ok": true,
+  "keyPreview": "sk-...xYzA",
+  "activeProvider": "openai",
+  "validated": true,
+  "validationWarning": null
+}
+```
+
+The key is validated against the provider before saving; keys that are definitively rejected are not persisted (`400 Bad Request`).
+
+---
+
+### `DELETE /api/provider-keys/:provider`
+
+Remove the stored API key for a provider.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "ok": true,
+  "provider": "openai",
+  "activeProvider": "tokenfree"
 }
 ```
 
@@ -303,6 +397,71 @@ Request a Supabase Auth password reset email.
 }
 ```
 
+### `POST /api/auth/reset-password`
+
+Request a Supabase Auth password reset email. Same behavior as `POST /api/reset`; this is the canonical route.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "email": "user@example.com",
+  "redirectTo": "https://example.com/reset"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "message": "Password reset email sent"
+}
+```
+
+---
+
+### `POST /api/auth/update-password`
+
+Confirm a password reset from a Supabase recovery link. Exactly one grant shape must be supplied: the implicit-flow token pair from the email link's URL hash, or the PKCE `code` from its query param.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+| **Content-Type** | `application/json` |
+| **Rate Limit** | Stricter auth per-IP limit (like signin/signup) |
+
+**Request Body**
+```json
+{
+  "password": "new-password",
+  "accessToken": "eyJ...",
+  "refreshToken": "..."
+}
+```
+or
+```json
+{
+  "password": "new-password",
+  "code": "pkce-code"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "message": "Password updated"
+}
+```
+
+**Response `400 Bad Request`** — missing/short password (min 6 characters), or neither/both grant shapes supplied.
+
+**Response `401 Unauthorized`** — expired or invalid recovery token/code.
+
 ---
 
 ## Agent & AI
@@ -326,32 +485,45 @@ Endpoints that require the AI-Website API key:
 
 ### `POST /api/agent-stream`
 
-Run the LangGraph agent and stream progress events.
+Enqueue a LangGraph agent generation job. Progress events are streamed separately via `GET /api/agent-stream/:jobId` (see below).
 
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
 | **AI-Website API Key** | Required |
-| **Rate Limit** | 10/minute |
+| **Rate Limit** | 10/minute; a per-user concurrent-generation cap returns `429` when full |
 | **Content-Type** | `application/json` |
-| **Response Type** | `text/event-stream` (SSE) |
 
 **Request Body**
 ```json
 {
-  "prompt": "Build a landing page for a SaaS product",
-  "model": "qwen-max",
   "sandboxId": "sandbox-xxx",
+  "sessionId": "session-xxx",
+  "prompt": "Build a landing page for a SaaS product",
   "chatHistory": [
     { "role": "user", "content": "..." }
   ],
-  "projectId": "uuid"
+  "projectId": "uuid",
+  "threadId": "thread-xxx",
+  "resume": false,
+  "idempotencyKey": "opaque-key"
 }
 ```
 
-**SSE Response**
+Either `sessionId` (from `POST /api/agent-sessions`) or a legacy raw `prompt` (string or text/image_url parts array) is required. `resume` / `resumeReview` continue an interrupted run without consuming plan quota.
 
-The stream emits the following event names (other events may be added for debugging but should be ignored by clients if unrecognized):
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "jobId": "job-xxx",
+  "status": "queued"
+}
+```
+
+**SSE event stream**
+
+`GET /api/agent-stream/:jobId` emits the following event names (other events may be added for debugging but should be ignored by clients if unrecognized):
 
 | Event | Payload | Meaning |
 |---|---|---|
@@ -375,6 +547,118 @@ data: {"type":"preview","data":{"url":"https://5173-<sandboxId>.e2b.dev"}}
 
 data: {"type":"done","data":{"finalResponse":"Landing page created successfully"}}
 ```
+
+---
+
+### `POST /api/agent-sessions`
+
+Create an agent generation session (stores the prompt/template context server-side so `POST /api/agent-stream` can be called with just a `sessionId`).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "prompt": "Build a landing page for a SaaS product",
+  "templateRepo": "owner/repo",
+  "templatePrompt": "Use this template as a starting point",
+  "projectName": "My App"
+}
+```
+
+Starting from `templateRepo` requires a plan with the `templates` feature.
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "sessionId": "session-xxx"
+}
+```
+
+---
+
+### `GET /api/agent-sessions/:sessionId`
+
+Fetch an agent session owned by the current user.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "session": {
+    "userId": "uuid",
+    "prompt": "Build a landing page for a SaaS product",
+    "templateRepo": "owner/repo"
+  }
+}
+```
+
+**Response `404 Not Found`** — session missing or owned by another user.
+
+---
+
+### `GET /api/agent-stream/:jobId`
+
+Subscribe to the progress events of a job enqueued via `POST /api/agent-stream`. Emits the SSE events documented above; completed/failed jobs are replayed immediately and the stream closes.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Response Type** | `text/event-stream` (SSE) |
+
+**Response `404 Not Found`** — unknown job. **Response `403 Forbidden`** — job owned by another user.
+
+---
+
+### `GET /api/agent-jobs/active`
+
+Return the user's non-terminal generation job for a sandbox (if any), so a refreshed frontend can re-attach to its in-flight stream.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Query Params**
+- `sandboxId` (required)
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "job": { "id": "job-xxx", "state": "active" }
+}
+```
+
+`job` is `null` when no active/queued job exists.
+
+---
+
+### `POST /api/agent-jobs/:jobId/cancel`
+
+Cancel a queued or running generation job and release the user's concurrent-generation slot.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "cancelled": true,
+  "message": "Job cancelled"
+}
+```
+
+**Response `404 Not Found`** — unknown job. **Response `403 Forbidden`** — job owned by another user.
 
 ---
 
@@ -897,6 +1181,32 @@ Save/upsert a snapshot to Supabase Storage.
 
 ---
 
+### `POST /api/sandbox-snapshot/restore`
+
+Restore a previously saved E2B snapshot into the sandbox (rolls files back to the snapshot state).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (sandbox ownership checked) |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "sandboxId": "sandbox-xxx",
+  "snapshotId": "snapshot-xxx"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true
+}
+```
+
+---
+
 ### `POST /api/restart-preview`
 
 Restart the dev server inside the sandbox.
@@ -949,6 +1259,85 @@ Execute a shell command in the sandbox.
   "error": "",
   "exitCode": 0,
   "message": "Command executed successfully"
+}
+```
+
+---
+
+### `POST /api/sandbox-file`
+
+Write (create or overwrite) a file in the sandbox.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (sandbox ownership checked) |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "sandboxId": "sandbox-xxx",
+  "path": "src/App.tsx",
+  "content": "import React..."
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "path": "src/App.tsx"
+}
+```
+
+---
+
+### `PATCH /api/sandbox-file`
+
+Rename/move a file in the sandbox.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (sandbox ownership checked) |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "sandboxId": "sandbox-xxx",
+  "path": "src/Old.tsx",
+  "newPath": "src/New.tsx"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "oldPath": "src/Old.tsx",
+  "newPath": "src/New.tsx"
+}
+```
+
+---
+
+### `DELETE /api/sandbox-file`
+
+Delete a file from the sandbox.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (sandbox ownership checked) |
+
+**Query Params**
+- `sandboxId` (required)
+- `path` (required)
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "path": "src/App.tsx"
 }
 ```
 
@@ -1013,6 +1402,30 @@ Lists and reads sandbox source files.
     "entryPoint": "src/main.tsx",
     "styleFiles": ["src/index.css"]
   }
+}
+```
+
+---
+
+### `GET /api/get-sandbox-files-binary`
+
+Same file listing as `GET /api/get-sandbox-files`, but every file's content is base64-encoded (safe for binary assets).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (sandbox ownership checked) |
+
+**Query Params**
+- `sandboxId` (required)
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "files": {
+    "src/logo.png": "iVBORw0KGgo..."
+  },
+  "fileCount": 1
 }
 ```
 
@@ -1609,24 +2022,130 @@ Produce a downloadable zip of a project.
 
 ---
 
-### `GET /api/download-repo`
+### `POST /api/projects/:projectId/database`
 
-Clone a public repo, zip it, and return the binary.
+Provision a managed per-project Postgres schema + role on the platform database. Idempotent; the connection string is returned only on this response.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (project ownership checked) |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "database": {
+    "schemaName": "proj_xxx",
+    "roleName": "proj_xxx",
+    "status": "provisioned",
+    "createdAt": "2024-01-01T00:00:00Z",
+    "connectionString": "postgresql://..."
+  }
+}
+```
+
+---
+
+### `GET /api/projects/:projectId/database`
+
+Status of the project's provisioned database (never includes credentials).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (project ownership checked) |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "database": {
+    "schemaName": "proj_xxx",
+    "roleName": "proj_xxx",
+    "status": "provisioned",
+    "createdAt": "2024-01-01T00:00:00Z"
+  }
+}
+```
+
+**Response `404 Not Found`** — no database provisioned for this project.
+
+---
+
+### `DELETE /api/projects/:projectId/database`
+
+Drop the project's database schema, role, and metadata row.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (project ownership checked) |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "projectId": "uuid"
+}
+```
+
+**Response `404 Not Found`** — no database provisioned for this project.
+
+---
+
+## Billing
+
+### `GET /api/billing/plans`
+
+Public plan catalog for the pricing UI (Paddle price IDs and live catalog prices when Paddle is configured).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+
+**Response `200 OK`**
+```json
+{
+  "ok": true,
+  "trial": { "id": "trial", "label": "Trial", "priceMonthly": 0, "priceYearly": 0, "features": [], "limits": {} },
+  "plans": [
+    {
+      "id": "basic",
+      "label": "Basic",
+      "priceMonthly": 10,
+      "priceYearly": 100,
+      "priceIdMonthly": "pri_xxx",
+      "priceIdYearly": "pri_yyy",
+      "features": [{ "id": "deploy", "label": "Deploy", "requiredPlan": "basic" }],
+      "limits": {}
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/entitlements`
+
+Return the caller's current plan, features, limits, and usage.
 
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
 
-**Query Params**
-- `repo_url` (required): public git URL
-
 **Response `200 OK`**
-- Content-Type: `application/zip`
-- Content-Disposition: `attachment; filename=repo.zip`
+```json
+{
+  "ok": true,
+  "plan": "pro",
+  "planLabel": "Pro",
+  "features": ["deploy", "custom_domain"],
+  "limits": {},
+  "usage": { "generations": 3, "sandboxSeconds": 3600, "projects": 2, "tokens": 12345 },
+  "tokensUsedThisMonth": 12345,
+  "tokenAllowance": 2000000
+}
+```
 
 ---
-
-## Billing
 
 ### `POST /api/checkout`
 
@@ -1812,6 +2331,24 @@ Push files to GitHub.
 
 ---
 
+### `POST /api/github/disconnect`
+
+Remove the stored GitHub tokens (encrypted DB copy and legacy cookies).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "disconnected": true
+}
+```
+
+---
+
 ### `GET /api/vercel/check-domain`
 
 Check whether a custom domain is already in use.
@@ -1927,6 +2464,81 @@ Poll Vercel app + latest deployment status.
 
 ---
 
+### `GET /api/deploy/provider`
+
+Return the active deploy provider (`vercel`, `docker`, `coolify`, or `openhost`) so the UI can adapt before the first deploy.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "provider": "vercel"
+}
+```
+
+---
+
+### `POST /api/deploy/custom-domain`
+
+Attach a custom domain to a deployed project (provider-agnostic). With the `vercel` provider this behaves like `POST /api/vercel/custom-domain`; with self-hosted providers it persists the domain and returns the DNS A-record instructions.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "projectId": "uuid",
+  "domain": "app.example.com"
+}
+```
+
+**Response `200 OK`** (self-hosted providers)
+```json
+{
+  "success": true,
+  "domain": "app.example.com",
+  "records": [{ "type": "A", "name": "app", "value": "203.0.113.10" }],
+  "misconfigured": true
+}
+```
+
+---
+
+### `POST /api/deploy/custom-domain/verify`
+
+Verify a custom domain's DNS configuration (provider-agnostic). With the `vercel` provider this behaves like `POST /api/vercel/custom-domain/verify`; with self-hosted providers it compares the domain's A/AAAA records against the server's public IP.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "projectId": "uuid",
+  "domain": "app.example.com"
+}
+```
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "domain": "app.example.com",
+  "verified": true
+}
+```
+
+---
+
 ### `POST /api/integrations/user-supabase/connect`
 
 Write user's Supabase credentials into the generated app's `.env` file.
@@ -1996,6 +2608,135 @@ Remove Supabase credentials from the generated app's `.env` file.
   "message": "Disconnected"
 }
 ```
+
+---
+
+## Templates
+
+Template marketplace API. The `GET` endpoints are public; `POST /api/templates/fetch` requires authentication.
+
+### `GET /api/templates`
+
+List all template categories with their templates.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "categories": [
+    { "id": "b2b-saas", "label": "B2B SaaS", "templates": [ ... ] }
+  ]
+}
+```
+
+---
+
+### `GET /api/templates/:category`
+
+Return one category's catalog.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "catalog": { "id": "b2b-saas", "templates": [ ... ] }
+}
+```
+
+**Response `404 Not Found`** — unknown category.
+
+---
+
+### `GET /api/templates/:category/:template`
+
+Metadata for a single template (accepts directory name or catalog id).
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "template": { "id": "analytics-dashboard", "name": "Analytics Dashboard", ... }
+}
+```
+
+**Response `404 Not Found`** — unknown template.
+
+---
+
+### `POST /api/templates/fetch`
+
+Fetch a template's files from the local catalog or GitHub, as `{ relativePath: content }` ready to be written into a project workspace or sandbox.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required |
+| **Content-Type** | `application/json` |
+
+**Request Body**
+```json
+{
+  "category": "b2b-saas",
+  "template": "analytics-dashboard",
+  "source": "auto"
+}
+```
+
+`source` is `auto` (default), `local`, or `github`.
+
+**Response `200 OK`**
+```json
+{
+  "success": true,
+  "category": "b2b-saas",
+  "template": "analytics-dashboard",
+  "source": "local",
+  "fileCount": 12,
+  "files": { "package.json": "..." }
+}
+```
+
+---
+
+## MCP
+
+HTTP transport for the built-in documentation MCP server (Context7-backed doc lookups for the agent).
+
+### `GET /api/mcp/docs/sse`
+
+Open an MCP SSE transport session. The response stays open as an event stream; the server sends an `endpoint` event with the messages URL.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+| **Response Type** | `text/event-stream` (SSE) |
+
+---
+
+### `POST /api/mcp/docs/messages`
+
+Post a JSON-RPC message to an open MCP SSE session.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | None |
+| **Content-Type** | `application/json` |
+
+**Query Params**
+- `sessionId` (required): session id from the SSE `endpoint` event
+
+**Response `404 Not Found`** — unknown/expired session.
 
 ---
 

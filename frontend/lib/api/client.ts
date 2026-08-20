@@ -6,8 +6,7 @@
  */
 
 import { backendApiUrl } from './backendConfig';
-import { safeFetchJson, type SafeFetchResult } from './safeFetch';
-import { withAuthInit } from '@/lib/auth/token';
+import { fetchRawWithAuthRetry, safeFetchJson, type SafeFetchResult } from './safeFetch';
 
 export const DEFAULT_AI_MODEL = 'qwen-max';
 
@@ -148,19 +147,19 @@ async function apiPatch<T = unknown>(
 /**
  * Streaming POST for endpoints that return SSE or raw streams.
  * Returns the raw Response so the caller can read the stream.
- * Auth headers are injected automatically.
+ * Auth headers are injected automatically, with one 401→refresh→retry attempt.
  */
 async function apiPostStream(
   path: string,
   body?: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<Response> {
-  return fetch(apiUrl(path), withAuthInit({
+  return fetchRawWithAuthRetry(apiUrl(path), {
     method: 'POST',
     signal,
     headers: { Accept: 'text/event-stream' },
     body: body ? JSON.stringify(body) : undefined,
-  }));
+  });
 }
 
 // ─── Sandbox APIs ───────────────────────────────────────────────────────
@@ -316,11 +315,11 @@ export async function agentStream(body: {
 }
 
 export async function subscribeAgentStream(jobId: string, signal?: AbortSignal) {
-  return fetch(apiUrl(`/agent-stream/${encodeURIComponent(jobId)}`), withAuthInit({
+  return fetchRawWithAuthRetry(apiUrl(`/agent-stream/${encodeURIComponent(jobId)}`), {
     method: 'GET',
     signal,
     headers: { Accept: 'text/event-stream' },
-  }));
+  });
 }
 
 export async function cancelAgentJob(jobId: string) {
@@ -624,6 +623,24 @@ export async function requestPasswordReset(body: {
   redirectTo?: string;
 }) {
   return apiPost<{ success: boolean; message: string }>('/reset', body, 'requestPasswordReset');
+}
+
+/**
+ * Confirm a password reset from a Supabase recovery link.
+ * Accepts either the implicit-flow tokens from the URL hash or the PKCE
+ * `code` query param — whichever the link carried.
+ */
+export async function confirmPasswordReset(body: {
+  password: string;
+  accessToken?: string;
+  refreshToken?: string;
+  code?: string;
+}) {
+  return apiPost<{ success: boolean; message?: string }>(
+    '/auth/update-password',
+    body,
+    'confirmPasswordReset'
+  );
 }
 
 export async function loadProfile() {
@@ -968,10 +985,10 @@ export async function createZipRaw(body: {
   projectName?: string;
   projectId?: string | null;
 }) {
-  return fetch(apiUrl('/create-zip'), withAuthInit({
+  return fetchRawWithAuthRetry(apiUrl('/create-zip'), {
     method: 'POST',
     body: JSON.stringify(body),
-  }));
+  });
 }
 
 // ─── Sandbox Renew ──────────────────────────────────────────────────────

@@ -35,6 +35,9 @@ for arg in "$@"; do
   esac
 done
 
+require_env_file
+require_openhost_submodule
+
 command -v docker >/dev/null 2>&1 || die "docker is not installed."
 docker compose version >/dev/null 2>&1 || die "the 'docker compose' plugin is not installed."
 

@@ -21,6 +21,7 @@ import {
   requeueDlqJob,
 } from "@/lib/api/client";
 import { useToastStore } from "@/store/ui-store";
+import { useTranslation } from "@/lib/i18n";
 import type { DeadJob } from "@/lib/types";
 
 const PAGE_SIZE = 20;
@@ -28,6 +29,7 @@ const PAGE_SIZE = 20;
 export default function QueuePage() {
   const queryClient = useQueryClient();
   const { addToast } = useToastStore();
+  const { t } = useTranslation();
   const [page, setPage] = useState(0);
 
   const { data: queue } = useQuery({
@@ -50,12 +52,12 @@ export default function QueuePage() {
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["dlq"] });
       addToast({
-        title: `Requeued as job ${result.jobId.slice(0, 8)}...`,
+        title: t("queue.toast.requeued", { jobId: result.jobId.slice(0, 8) }),
         variant: "success",
       });
     },
     onError: () => {
-      addToast({ title: "Failed to requeue job", variant: "error" });
+      addToast({ title: t("queue.toast.requeueFailed"), variant: "error" });
     },
   });
 
@@ -63,12 +65,12 @@ export default function QueuePage() {
     () => [
       {
         accessorKey: "failed_at",
-        header: "Failed at",
+        header: t("queue.dlq.columns.failedAt"),
         cell: ({ getValue }) => new Date(getValue<string>()).toLocaleString(),
       },
       {
         accessorKey: "job_id",
-        header: "Job ID",
+        header: t("queue.dlq.columns.jobId"),
         cell: ({ getValue }) => {
           const v = getValue<string>();
           return (
@@ -78,10 +80,10 @@ export default function QueuePage() {
           );
         },
       },
-      { accessorKey: "queue", header: "Queue" },
+      { accessorKey: "queue", header: t("queue.dlq.columns.queue") },
       {
         accessorKey: "error",
-        header: "Error",
+        header: t("queue.dlq.columns.error"),
         cell: ({ getValue }) => {
           const v = getValue<string>();
           return (
@@ -94,18 +96,18 @@ export default function QueuePage() {
           );
         },
       },
-      { accessorKey: "attempts_made", header: "Attempts" },
+      { accessorKey: "attempts_made", header: t("queue.dlq.columns.attempts") },
       {
         accessorKey: "requeued_at",
-        header: "Requeued",
+        header: t("queue.dlq.columns.requeued"),
         cell: ({ getValue }) => {
           const v = getValue<string | null>();
-          return v ? <Badge variant="success">requeued</Badge> : "—";
+          return v ? <Badge variant="success">{t("queue.dlq.requeuedBadge")}</Badge> : "—";
         },
       },
       {
         id: "actions",
-        header: "Actions",
+        header: t("queue.dlq.columns.actions"),
         cell: ({ row }) => {
           const job = row.original;
           const alreadyRequeued = !!job.requeued_at;
@@ -119,13 +121,13 @@ export default function QueuePage() {
               onClick={() => requeueMutation.mutate(job.id)}
             >
               <RotateCcw className="h-3.5 w-3.5 text-cyan" />
-              {pending ? "Requeuing..." : "Requeue"}
+              {pending ? t("queue.dlq.requeuing") : t("queue.dlq.requeue")}
             </Button>
           );
         },
       },
     ],
-    [requeueMutation]
+    [requeueMutation, t]
   );
 
   const pageCount = dlq ? Math.ceil(dlq.total / PAGE_SIZE) : 1;
@@ -133,43 +135,43 @@ export default function QueuePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Queue</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-white">{t("queue.title")}</h1>
         <p className="text-sm text-muted-foreground">
-          Monitor the agent job queue and replay dead-lettered jobs.
+          {t("queue.subtitle")}
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
-          title="Waiting"
+          title={t("queue.kpi.waiting")}
           value={queue?.counts.waiting ?? 0}
           icon={<Clock className="h-5 w-5" />}
           color="cyan"
         />
         <KPICard
-          title="Active"
+          title={t("queue.kpi.active")}
           value={queue?.counts.active ?? 0}
           icon={<Activity className="h-5 w-5" />}
           color="emerald"
         />
         <KPICard
-          title="Failed"
+          title={t("queue.kpi.failed")}
           value={queue?.counts.failed ?? 0}
           icon={<XCircle className="h-5 w-5" />}
           color="amber"
         />
         <KPICard
-          title="Delayed"
+          title={t("queue.kpi.delayed")}
           value={queue?.counts.delayed ?? 0}
           icon={<Timer className="h-5 w-5" />}
           color="purple"
         />
       </div>
 
-      <ChartCard title={`Dead-letter queue (${dlq?.total ?? 0} jobs)`}>
+      <ChartCard title={t("queue.dlq.title", { count: dlq?.total ?? 0 })}>
         {dlqError ? (
           <p className="py-4 text-sm text-red-400">
-            Failed to load dead-letter queue.
+            {t("queue.dlq.loadFailed")}
           </p>
         ) : (
           <DataTable

@@ -227,6 +227,20 @@
     "signInButton": "Sign in",
     "emailPlaceholder": "you@company.com"
   },
+  "resetPassword": {
+    "title": "Set a new password",
+    "subtitle": "Choose a new password for your account",
+    "passwordLabel": "New password",
+    "confirmPasswordLabel": "Confirm new password",
+    "submit": "Update password",
+    "pleaseWait": "Please wait…",
+    "passwordMismatch": "Passwords do not match.",
+    "passwordTooShort": "Password must be at least 6 characters.",
+    "success": "Password updated. You can now sign in with your new password.",
+    "genericError": "Could not update your password. Please try again.",
+    "invalidLink": "This reset link is invalid or has expired. Please request a new one.",
+    "backToLogin": "Back to sign in"
+  },
   "promptIdeas": {
     "list": [
       {

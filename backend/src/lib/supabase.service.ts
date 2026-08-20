@@ -29,7 +29,18 @@ export class SupabaseService {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { fetch: timedFetch },
     });
-    this.anon = createClient(e.supabaseUrl, e.supabaseAnonKey, {
+    this.anon = this.createAnonClient();
+  }
+
+  /**
+   * Fresh anon-privileged client for flows that call setSession/updateUser
+   * (e.g. password recovery). Those calls mutate the client's in-memory
+   * session, so using the shared singleton would leak one request's session
+   * into another's.
+   */
+  createAnonClient(): SupabaseClient {
+    const e = env();
+    return createClient(e.supabaseUrl, e.supabaseAnonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { fetch: timedFetch },
     });

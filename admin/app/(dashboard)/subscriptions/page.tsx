@@ -16,7 +16,7 @@ import {
   Cell,
   Legend,
 } from "recharts";
-import { CreditCard, XCircle } from "lucide-react";
+import { XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -91,7 +91,7 @@ export default function SubscriptionsPage() {
         cell: ({ row }) => <Badge variant="default">{labels.plan(row.original.plan)}</Badge>,
       },
       { accessorKey: "startDate", header: t("subscriptions.columns.startDate"), cell: ({ row }) => formatDate(row.original.startDate) },
-      { accessorKey: "renewalDate", header: t("subscriptions.columns.renewalDate"), cell: ({ row }) => formatDate(row.original.renewalDate) },
+      { accessorKey: "renewalDate", header: t("subscriptions.columns.renewalDate"), cell: ({ row }) => row.original.renewalDate ? formatDate(row.original.renewalDate) : "—" },
       {
         accessorKey: "paymentMethod",
         header: t("subscriptions.columns.paymentMethod"),

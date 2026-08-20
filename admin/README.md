@@ -67,7 +67,7 @@ app/
     behavior/page.tsx
     logs/page.tsx
     layout.tsx           # Dashboard shell (sidebar + header)
-  login/page.tsx         # Login placeholder
+  login/page.tsx         # Login / forgot-password page
   layout.tsx             # Root layout
   providers.tsx          # React Query provider
   globals.css            # Tailwind theme + custom styles

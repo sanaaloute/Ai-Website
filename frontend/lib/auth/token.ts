@@ -6,6 +6,18 @@
  */
 
 import { backendApiUrl } from '@/lib/api/backendConfig';
+import { routing } from '@/i18n/routing';
+
+/**
+ * Current locale derived from the URL path. The i18n routing uses
+ * localePrefix: 'always', so the first path segment is the locale.
+ */
+function localeFromPathname(pathname: string): string {
+  const segment = pathname.split('/')[1] ?? '';
+  return (routing.locales as readonly string[]).includes(segment)
+    ? segment
+    : routing.defaultLocale;
+}
 
 let refreshPromise: Promise<boolean> | null = null;
 let refreshFailedAt = 0;
@@ -53,7 +65,8 @@ export async function refreshAuthToken(): Promise<boolean> {
             typeof window !== 'undefined' &&
             !window.location.pathname.includes('/login')
           ) {
-            window.location.href = '/login?reason=session_expired';
+            const locale = localeFromPathname(window.location.pathname);
+            window.location.href = `/${locale}/login?reason=session_expired`;
           }
         }
         return false;

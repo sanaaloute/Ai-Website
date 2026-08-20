@@ -209,6 +209,20 @@
     "signInButton": "Se connecter",
     "emailPlaceholder": "vous@entreprise.com"
   },
+  "resetPassword": {
+    "title": "Définir un nouveau mot de passe",
+    "subtitle": "Choisissez un nouveau mot de passe pour votre compte",
+    "passwordLabel": "Nouveau mot de passe",
+    "confirmPasswordLabel": "Confirmer le nouveau mot de passe",
+    "submit": "Mettre à jour le mot de passe",
+    "pleaseWait": "Veuillez patienter…",
+    "passwordMismatch": "Les mots de passe ne correspondent pas.",
+    "passwordTooShort": "Le mot de passe doit contenir au moins 6 caractères.",
+    "success": "Mot de passe mis à jour. Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.",
+    "genericError": "Impossible de mettre à jour votre mot de passe. Veuillez réessayer.",
+    "invalidLink": "Ce lien de réinitialisation est invalide ou a expiré. Veuillez en demander un nouveau.",
+    "backToLogin": "Retour à la connexion"
+  },
   "promptIdeas": {
     "list": [
       {

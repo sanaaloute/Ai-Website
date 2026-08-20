@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Heart, Lock, ArrowLeft } from "lucide-react";
@@ -9,35 +9,32 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPassword } from "@/lib/api/client";
+import { useTranslation } from "@/lib/i18n";
 
 function ResetPasswordForm() {
-  const router = useRouter();
+  const { t } = useTranslation();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? "";
 
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    token ? "" : t("resetPassword.errors.invalidToken")
+  );
   const [success, setSuccess] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
-  useEffect(() => {
-    if (!token) {
-      setError("Invalid or missing reset token.");
-    }
-  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("resetPassword.errors.passwordMismatch"));
       return;
     }
 
     if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t("resetPassword.errors.passwordTooShort"));
       return;
     }
 
@@ -46,7 +43,6 @@ function ResetPasswordForm() {
     try {
       const res = await resetPassword(token, newPassword);
       setSuccess(true);
-      // eslint-disable-next-line no-console
       console.log("[Reset Password]", res.message);
     } catch (err) {
       setError(
@@ -64,13 +60,13 @@ function ResetPasswordForm() {
           <Heart className="h-6 w-6 text-white" />
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-white">
-          Password reset
+          {t("resetPassword.successTitle")}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Your password has been reset successfully. You can now sign in with your new password.
+          {t("resetPassword.successBody")}
         </p>
         <Button asChild className="w-full">
-          <Link href="/login">Go to Sign In</Link>
+          <Link href="/login">{t("resetPassword.goToSignIn")}</Link>
         </Button>
       </div>
     );
@@ -83,10 +79,10 @@ function ResetPasswordForm() {
           <Heart className="h-6 w-6 text-white" />
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-white">
-          Reset Password
+          {t("resetPassword.title")}
         </h1>
         <p className="text-sm text-muted-foreground">
-          Enter your new password below
+          {t("resetPassword.subtitle")}
         </p>
       </div>
 
@@ -95,13 +91,13 @@ function ResetPasswordForm() {
         className="space-y-4 glass rounded-2xl p-6"
       >
         <div className="space-y-2">
-          <Label htmlFor="new-password">New Password</Label>
+          <Label htmlFor="new-password">{t("resetPassword.newPassword")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="new-password"
               type="password"
-              placeholder="Min 8 characters"
+              placeholder={t("resetPassword.newPasswordPlaceholder")}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="pl-9"
@@ -113,13 +109,13 @@ function ResetPasswordForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="confirm-password">Confirm Password</Label>
+          <Label htmlFor="confirm-password">{t("resetPassword.confirmPassword")}</Label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="confirm-password"
               type="password"
-              placeholder="Repeat your new password"
+              placeholder={t("resetPassword.confirmPasswordPlaceholder")}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="pl-9"
@@ -132,7 +128,7 @@ function ResetPasswordForm() {
         {error && <p className="text-sm text-red-400">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={loading || !token}>
-          {loading ? "Resetting..." : "Reset Password"}
+          {loading ? t("resetPassword.resetting") : t("resetPassword.submit")}
         </Button>
 
         <div className="text-center text-sm">
@@ -141,7 +137,7 @@ function ResetPasswordForm() {
             className="inline-flex items-center gap-1 text-cyan hover:text-cyan/80 transition-colors"
           >
             <ArrowLeft className="h-3 w-3" />
-            Back to sign in
+            {t("resetPassword.backToSignIn")}
           </Link>
         </div>
       </form>

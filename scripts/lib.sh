@@ -67,6 +67,24 @@ letsencrypt_email() {
 
 # ── preflight ────────────────────────────────────────────────────────────────
 
+# The whole stack reads the repo-root .env: docker compose consumes it as the
+# backend/worker env_file and the scripts read it via env_from_file. Fail
+# immediately with a clear remedy when it is missing instead of dying
+# obscurely mid-deploy.
+require_env_file() {
+  [[ -f "$ROOT/.env" ]] \
+    || die "No .env found at $ROOT/.env — copy .env.example (cp .env.example .env) or restore .env first."
+}
+
+# deploy.sh tears the app stack down BEFORE building; when the OpenHost
+# provider is enabled but the submodule is not initialized, the deploy used to
+# die mid-way (after teardown), leaving the site down. Check up front instead.
+require_openhost_submodule() {
+  openhost_enabled || return 0
+  [[ -f "$ROOT/openhost/docker-compose.prod.yml" ]] \
+    || die "OpenHost deploy provider is enabled but the openhost submodule is not initialized. Run: git submodule update --init openhost"
+}
+
 # The backend/worker services attach to the external `openhost` docker network
 # (used to reach the OpenHost API). It must exist before ANY compose operation
 # (build/run/up), regardless of the deploy provider — create it unconditionally.

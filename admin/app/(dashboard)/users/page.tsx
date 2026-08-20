@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect, Suspense } from "react";
+import { useState, useCallback, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -43,11 +43,14 @@ function UsersPageContent() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // Sync search state when arriving with a ?search= param (e.g. from the header search)
-  useEffect(() => {
+  // Sync search state when arriving with a ?search= param (e.g. from the header search).
+  // Adjust during render (instead of an effect) to avoid cascading renders.
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
+  if (prevUrlSearch !== urlSearch) {
+    setPrevUrlSearch(urlSearch);
     setSearch(urlSearch);
     setPage(0);
-  }, [urlSearch]);
+  }
 
   const { data, isLoading } = useQuery({
     queryKey: ["users", page, pageSize, search, statusFilter],
@@ -92,12 +95,15 @@ function UsersPageContent() {
 
   const handleExport = useCallback(() => {
     const rows = data?.data ?? [];
+    // Standard CSV escaping: quote every field, double any embedded quotes.
+    const escapeField = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const headers = [0, 1, 2, 3, 4, 5].map((i) => t(`users.csvHeaders.${i}`));
     const csv = [
-      t("users.csvHeaders.0") + ", " + t("users.csvHeaders.1") + ", " + t("users.csvHeaders.2") + ", " + t("users.csvHeaders.3") + ", " + t("users.csvHeaders.4") + ", " + t("users.csvHeaders.5"),
-      ...rows.map((u) =>
-        [u.name, u.email, u.plan, u.status, u.joinDate, u.lastActive].join(", ")
-      ),
-    ].join("\n");
+      headers,
+      ...rows.map((u) => [u.name, u.email, u.plan, u.status, u.joinDate, u.lastActive]),
+    ]
+      .map((fields) => fields.map(escapeField).join(","))
+      .join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -210,7 +216,7 @@ function UsersPageContent() {
         ),
       },
     ],
-    [handleView, statusMutation, deleteMutation, t, labels, formatDate]
+    [statusMutation, deleteMutation, t, labels, formatDate]
   );
 
   const pageCount = data ? Math.ceil(data.total / pageSize) : 1;

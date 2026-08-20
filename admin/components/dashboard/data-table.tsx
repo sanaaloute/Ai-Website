@@ -32,7 +32,6 @@ interface DataTableProps<TData> {
   pageIndex?: number;
   pageSize?: number;
   onPageChange?: (page: number) => void;
-  onPageSizeChange?: (size: number) => void;
   totalRows?: number;
   onRowClick?: (row: TData) => void;
 }
@@ -45,13 +44,15 @@ export function DataTable<TData>({
   pageIndex = 0,
   pageSize = 20,
   onPageChange,
-  onPageSizeChange,
   totalRows,
   onRowClick,
 }: DataTableProps<TData>) {
   const { t } = useTranslation();
   const [sorting, setSorting] = React.useState<SortingState>([]);
 
+  // TanStack Table is not React Compiler-compatible yet (known upstream
+  // limitation); the compiler simply skips memoizing this component.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,

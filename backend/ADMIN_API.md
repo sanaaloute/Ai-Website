@@ -652,6 +652,182 @@ Admin activity logs for the Logs page and Dashboard activity feed.
 
 ---
 
+### `GET /generations`
+
+Paginated list of agent generation runs (from `project_generations`), newest first.
+
+**Query Parameters**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | integer | `1` | Page number |
+| `limit` | integer | `20` | Page size (max 100) |
+| `status` | string | `""` | Exact filter on the generation status |
+| `from` | string | `""` | ISO date; only rows created at/after |
+| `to` | string | `""` | ISO date; only rows created at/before |
+
+**Response `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": "gen_1",
+      "userId": "usr_1",
+      "projectId": "prj_1",
+      "threadId": "thread_1",
+      "workflow": "default",
+      "status": "completed",
+      "error": null,
+      "summary": "Landing page created",
+      "previewUrl": "https://5173-sandbox-xxx.e2b.dev",
+      "startedAt": "2026-06-08T10:00:00.000Z",
+      "completedAt": "2026-06-08T10:04:00.000Z",
+      "createdAt": "2026-06-08T10:00:00.000Z",
+      "retryCount": 0,
+      "durationMs": 240000,
+      "modelsUsed": ["kimi-k2.5"],
+      "promptTokens": 12000,
+      "completionTokens": 4000,
+      "totalTokens": 16000
+    }
+  ],
+  "total": 42,
+  "page": 1,
+  "limit": 20
+}
+```
+
+---
+
+### `GET /generations/metrics`
+
+Aggregated metrics over the last 30 days of generations.
+
+**Response `200 OK`**
+
+```json
+{
+  "total": 320,
+  "completed": 290,
+  "failed": 18,
+  "avgDurationSeconds": 240,
+  "workflowCounts": { "default": 320 },
+  "dailyTrend": [
+    { "date": "2026-05-11", "total": 10, "completed": 9, "failed": 1 }
+  ],
+  "successRate": { "last24h": 91.7, "last7d": 90.6 },
+  "avgDurationMs": 240000,
+  "p95DurationMs": 480000,
+  "avgTotalTokens": 16000,
+  "retryRate": 4.2,
+  "topFailingNodes": [
+    { "node": "executor", "attempts": 350, "failures": 12, "failureRate": 3.4 }
+  ]
+}
+```
+
+**Notes**
+- `successRate.last24h` / `last7d` are percentages (0–100, one decimal) computed over terminal rows only; `null` when the window has no terminal generations.
+
+---
+
+### `GET /queue`
+
+Agent job queue metrics (BullMQ counts plus active/waiting job snapshots).
+
+**Response `200 OK`**
+
+```json
+{
+  "counts": { "waiting": 2, "active": 1, "completed": 40, "failed": 3, "delayed": 0, "paused": 0 },
+  "active": [
+    { "id": "job_1", "userId": "usr_1", "sandboxId": "sandbox-xxx", "projectId": "prj_1", "progress": 40 }
+  ],
+  "waiting": []
+}
+```
+
+---
+
+### `GET /queue/dlq`
+
+List dead-lettered agent jobs (attempts exhausted), newest first.
+
+**Query Parameters**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `limit` | integer | `20` | Page size (max 100) |
+| `offset` | integer | `0` | Rows to skip |
+
+**Response `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": "dlq_1",
+      "job_id": "job_1",
+      "payload": { "sessionId": "session-xxx", "userId": "usr_1" },
+      "failed_at": "2026-06-08T10:30:00.000Z",
+      "requeued_at": null
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+---
+
+### `POST /queue/dlq/:id/requeue`
+
+Re-enqueue a dead-lettered job's payload into the agent-jobs queue under a new job id, and stamp `requeued_at` on the dead-job row.
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "jobId": "job_2"
+}
+```
+
+**Response `404 Not Found`**
+
+```json
+{ "message": "Dead job not found", "error": "Not Found", "statusCode": 404 }
+```
+
+---
+
+### `GET /sandboxes`
+
+Inventory of known sandboxes with a live health probe for each.
+
+**Response `200 OK`**
+
+```json
+{
+  "total": 3,
+  "healthy": 2,
+  "items": [
+    {
+      "sandboxId": "sandbox-xxx",
+      "createdAt": "2026-06-08T09:00:00.000Z",
+      "endAt": "2026-06-08T10:00:00.000Z",
+      "renewing": false,
+      "expiresInMinutes": 30,
+      "healthy": true
+    }
+  ]
+}
+```
+
+---
+
 ## Error Handling
 
 All errors are returned as JSON:
@@ -694,4 +870,10 @@ GET    /api/admin/subscriptions?page&limit&plan&status
 PATCH  /api/admin/subscriptions/:id/cancel     { reason }
 GET    /api/admin/behavior
 GET    /api/admin/activity?limit
+GET    /api/admin/generations?page&limit&status&from&to
+GET    /api/admin/generations/metrics
+GET    /api/admin/queue
+GET    /api/admin/queue/dlq?limit&offset
+POST   /api/admin/queue/dlq/:id/requeue
+GET    /api/admin/sandboxes
 ```

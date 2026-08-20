@@ -65,7 +65,7 @@ export interface Subscription {
   userEmail: string;
   plan: "Basic" | "Pro" | "Enterprise";
   startDate: string;
-  renewalDate: string;
+  renewalDate: string | null;
   paymentMethod: string;
   status: "Active" | "Canceled" | "Past Due";
   amount: number;

@@ -197,7 +197,20 @@ export class AgentController {
           idempotencyKey || `${user.id}:${sessionId}:${sandboxId}`,
         );
 
-        await this.rateLimitService.reserveConcurrentGeneration(user.id, job.id!);
+        const reservation = await this.rateLimitService.reserveConcurrentGeneration(user.id, job.id!);
+        if (!reservation.allowed) {
+          // Lost the slot race after the guard's advisory check; undo the
+          // enqueue so the job never runs without a reserved slot.
+          await this.agentJobService.cancel(job.id!);
+          throw new HttpException(
+            {
+              success: false,
+              error: reservation.reason,
+              retryAfterSeconds: reservation.retryAfterSeconds,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
 
         return { success: true, jobId: job.id, status: 'queued' };
       },

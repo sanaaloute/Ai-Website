@@ -209,6 +209,20 @@
     "signInButton": "Iniciar sesión",
     "emailPlaceholder": "tu@empresa.com"
   },
+  "resetPassword": {
+    "title": "Establecer una nueva contraseña",
+    "subtitle": "Elige una nueva contraseña para tu cuenta",
+    "passwordLabel": "Nueva contraseña",
+    "confirmPasswordLabel": "Confirmar nueva contraseña",
+    "submit": "Actualizar contraseña",
+    "pleaseWait": "Por favor espere…",
+    "passwordMismatch": "Las contraseñas no coinciden.",
+    "passwordTooShort": "La contraseña debe tener al menos 6 caracteres.",
+    "success": "Contraseña actualizada. Ahora puedes iniciar sesión con tu nueva contraseña.",
+    "genericError": "No se pudo actualizar tu contraseña. Inténtalo de nuevo.",
+    "invalidLink": "Este enlace de restablecimiento no es válido o ha caducado. Solicita uno nuevo.",
+    "backToLogin": "Volver a iniciar sesión"
+  },
   "promptIdeas": {
     "list": [
       {

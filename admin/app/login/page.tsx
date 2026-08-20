@@ -28,7 +28,7 @@ function LoginForm() {
   const [error, setError] = useState("");
 
   // Login fields
-  const [email, setEmail] = useState("admin@ai-web-builder.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -76,7 +76,6 @@ function LoginForm() {
       addToast({ title: res.message, variant: "success" });
       // In dev mode, the backend may return the raw reset token
       if (res.reset_token) {
-        // eslint-disable-next-line no-console
         console.log("[DEV] Reset token:", res.reset_token);
       }
     } catch (err) {
@@ -178,13 +177,13 @@ function LoginForm() {
                     }}
                     className="text-muted-foreground hover:text-cyan transition-colors"
                   >
-                    Forgot password?
+                    {t("login.forgotPassword")}
                   </button>
                   <Link
                     href="/register"
                     className="text-cyan hover:text-cyan/80 transition-colors"
                   >
-                    Create account
+                    {t("login.createAccount")}
                   </Link>
                 </div>
               </motion.form>
@@ -207,17 +206,17 @@ function LoginForm() {
                   className="flex items-center gap-1 text-sm text-muted-foreground hover:text-cyan transition-colors"
                 >
                   <ArrowLeft className="h-3 w-3" />
-                  Back to sign in
+                  {t("login.backToSignIn")}
                 </button>
 
                 <div className="space-y-2">
-                  <Label htmlFor="forgot-email">Email</Label>
+                  <Label htmlFor="forgot-email">{t("login.email")}</Label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       id="forgot-email"
                       type="email"
-                      placeholder="admin@ai-web-builder.com"
+                      placeholder={t("login.emailPlaceholder")}
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
                       className="pl-9"
@@ -229,7 +228,7 @@ function LoginForm() {
 
                 {forgotSent ? (
                   <p className="text-sm text-emerald-400">
-                    If the email exists, reset instructions have been sent.
+                    {t("login.forgot.sent")}
                   </p>
                 ) : (
                   <>
@@ -241,7 +240,7 @@ function LoginForm() {
                       className="w-full"
                       disabled={loading}
                     >
-                      {loading ? "Sending..." : "Send reset instructions"}
+                      {loading ? t("login.forgot.sending") : t("login.forgot.send")}
                     </Button>
                   </>
                 )}

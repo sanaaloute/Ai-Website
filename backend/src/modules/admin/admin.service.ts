@@ -754,7 +754,10 @@ export class AdminService {
       throw new HttpException({ error: 'Subscription not found' }, HttpStatus.NOT_FOUND);
     }
 
-    if (existing.paddle_subscription_id && this.paddle.configured) {
+    // One-time purchase rows store the Paddle transaction id (txn_…) in
+    // paddle_subscription_id; only real subscriptions (sub_…) can be
+    // cancelled via the Paddle API.
+    if (existing.paddle_subscription_id?.startsWith('sub_') && this.paddle.configured) {
       try {
         await this.paddle.cancelSubscription(existing.paddle_subscription_id);
       } catch (err) {

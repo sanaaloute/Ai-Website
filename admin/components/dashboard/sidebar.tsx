@@ -31,8 +31,8 @@ export function Sidebar() {
     { label: t("sidebar.users"), href: "/users", icon: Users },
     { label: t("sidebar.subscriptions"), href: "/subscriptions", icon: CreditCard },
     { label: t("sidebar.behavior"), href: "/behavior", icon: BarChart3 },
-    { label: "Generations", href: "/generations", icon: Activity },
-    { label: "Queue", href: "/queue", icon: Layers },
+    { label: t("sidebar.generations"), href: "/generations", icon: Activity },
+    { label: t("sidebar.queue"), href: "/queue", icon: Layers },
     { label: t("sidebar.logs"), href: "/logs", icon: ScrollText },
   ];
 

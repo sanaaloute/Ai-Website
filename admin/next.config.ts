@@ -10,12 +10,12 @@ try {
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // Proxy /api/admin/* to the real backend. Requires BACKEND_API_URL to be set.
+  // Proxy /api/admin/* to the real backend. Production always sets
+  // BACKEND_API_URL (compose injects http://backend:4000 and the Dockerfile
+  // fails the build when it is empty); fall back to the local dev backend so
+  // `npm run dev` works without the root .env carrying the key.
   async rewrites() {
-    const backendUrl = process.env.BACKEND_API_URL;
-    if (!backendUrl) {
-      return [];
-    }
+    const backendUrl = process.env.BACKEND_API_URL || "http://localhost:4000";
     return [
       {
         source: "/api/admin/:path*",

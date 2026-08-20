@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useLocale } from "next-intl";
 import { requestPasswordReset } from "@/lib/api/client";
 
 export function usePasswordReset() {
+  const locale = useLocale();
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +15,10 @@ export function usePasswordReset() {
     setError(null);
     setSent(false);
     try {
-      const result = await requestPasswordReset({ email, redirectTo });
+      // The backend forwards redirectTo to Supabase resetPasswordForEmail, so
+      // point the recovery link at the localized confirm page by default.
+      const target = redirectTo ?? `${window.location.origin}/${locale}/reset-password`;
+      const result = await requestPasswordReset({ email, redirectTo: target });
       if (!result.ok) {
         setError(result.error || "Failed to send password reset email.");
         return false;
@@ -26,7 +31,7 @@ export function usePasswordReset() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [locale]);
 
   return { loading, sent, error, reset };
 }

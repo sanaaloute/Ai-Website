@@ -44,10 +44,9 @@ export default function DashboardLayout({
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) {
-          // fetchJson already clears the session and redirects to login.
+          // fetchJson already cleared the session and redirected to /login.
           return;
         }
-        // eslint-disable-next-line no-console
         console.error("[Auth] Token validation failed:", err);
       });
 

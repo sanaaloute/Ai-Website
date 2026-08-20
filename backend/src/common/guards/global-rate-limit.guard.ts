@@ -16,6 +16,7 @@ const AUTH_LIMITED_ROUTES = new Set([
   'POST /api/auth/signin',
   'POST /api/auth/signup',
   'POST /api/auth/reset-password',
+  'POST /api/auth/update-password',
   'POST /api/auth/reset',
   'POST /api/reset',
 ]);

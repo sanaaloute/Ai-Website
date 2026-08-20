@@ -10,10 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/store/auth-store";
 import { registerAdmin } from "@/lib/api/client";
+import { useTranslation } from "@/lib/i18n";
 
 export default function RegisterPage() {
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
+  const { t } = useTranslation();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -40,7 +42,7 @@ export default function RegisterPage() {
     setSuccess(false);
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t("register.errors.passwordMismatch"));
       return;
     }
 
@@ -54,7 +56,6 @@ export default function RegisterPage() {
         secret || undefined
       );
       setSuccess(true);
-      // eslint-disable-next-line no-console
       console.log("[Register]", res.message);
     } catch (err) {
       setError(
@@ -77,13 +78,13 @@ export default function RegisterPage() {
             <Heart className="h-6 w-6 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            Account created
+            {t("register.successTitle")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Your admin account has been created successfully. You can now sign in.
+            {t("register.successBody")}
           </p>
           <Button asChild className="w-full">
-            <Link href="/login">Go to Sign In</Link>
+            <Link href="/login">{t("register.goToSignIn")}</Link>
           </Button>
         </motion.div>
       </div>
@@ -102,10 +103,10 @@ export default function RegisterPage() {
             <Heart className="h-6 w-6 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            Create Admin Account
+            {t("register.title")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Register a new admin account for the dashboard
+            {t("register.subtitle")}
           </p>
         </div>
 
@@ -114,13 +115,13 @@ export default function RegisterPage() {
           className="space-y-4 glass rounded-2xl p-6"
         >
           <div className="space-y-2">
-            <Label htmlFor="full-name">Full Name</Label>
+            <Label htmlFor="full-name">{t("register.fullName")}</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="full-name"
                 type="text"
-                placeholder="Admin User"
+                placeholder={t("register.fullNamePlaceholder")}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className="pl-9"
@@ -131,13 +132,13 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{t("register.email")}</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="email"
                 type="email"
-                placeholder="admin@ai-web-builder.com"
+                placeholder={t("register.emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="pl-9"
@@ -148,13 +149,13 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t("register.password")}</Label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="password"
                 type={showPassword ? "text" : "password"}
-                placeholder="Min 8 characters"
+                placeholder={t("register.passwordPlaceholder")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pl-9 pr-10"
@@ -174,13 +175,13 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="confirm-password">Confirm Password</Label>
+            <Label htmlFor="confirm-password">{t("register.confirmPassword")}</Label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="confirm-password"
                 type={showConfirm ? "text" : "password"}
-                placeholder="Repeat your password"
+                placeholder={t("register.confirmPasswordPlaceholder")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="pl-9 pr-10"
@@ -200,13 +201,13 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="secret">Registration Secret</Label>
+            <Label htmlFor="secret">{t("register.secret")}</Label>
             <div className="relative">
               <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="secret"
                 type={showSecret ? "text" : "password"}
-                placeholder="Optional — required if admins already exist"
+                placeholder={t("register.secretPlaceholder")}
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
                 className="pl-9 pr-10"
@@ -221,14 +222,14 @@ export default function RegisterPage() {
               </button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Leave blank when creating the first admin account.
+              {t("register.secretHelper")}
             </p>
           </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Creating account..." : "Create Account"}
+            {loading ? t("register.creating") : t("register.submit")}
           </Button>
 
           <div className="text-center text-sm">
@@ -236,7 +237,7 @@ export default function RegisterPage() {
               href="/login"
               className="text-cyan hover:text-cyan/80 transition-colors"
             >
-              Already have an account? Sign in
+              {t("register.haveAccount")}
             </Link>
           </div>
         </form>

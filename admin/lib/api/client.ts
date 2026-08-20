@@ -28,8 +28,14 @@ export class ApiError extends Error {
   }
 }
 
-function isAuthRoute(url: string): boolean {
-  return url.startsWith(`${API_BASE}/auth/`);
+// Auth endpoints where a 401 means "rejected credentials" (bad login, wrong
+// current password, invalid reset token) rather than an expired session.
+// Those must not trigger a logout + redirect. Other routes — including
+// /auth/me session validation — do.
+function isCredentialCheckRoute(url: string): boolean {
+  return ["/auth/login", "/auth/change-password", "/auth/forgot-password", "/auth/reset-password"].some(
+    (path) => url.startsWith(`${API_BASE}${path}`)
+  );
 }
 
 function handleUnauthorized() {
@@ -49,6 +55,22 @@ function handleUnauthorized() {
   window.location.replace(`/login?returnUrl=${returnUrl}`);
 }
 
+// NestJS error bodies carry a human-readable `message` (an array of strings
+// for class-validator failures); `error` is often just the HTTP text
+// ("Bad Request"), so prefer `message`.
+function extractErrorMessage(
+  errorBody: { message?: unknown; error?: unknown },
+  status: number
+): string {
+  const { message, error } = errorBody;
+  if (Array.isArray(message) && message.length > 0) {
+    return message.join(", ");
+  }
+  if (typeof message === "string" && message) return message;
+  if (typeof error === "string" && error) return error;
+  return `HTTP ${status}`;
+}
+
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: "include",
@@ -61,9 +83,9 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
-    const message = errorBody.error || `HTTP ${res.status}`;
+    const message = extractErrorMessage(errorBody, res.status);
 
-    if (res.status === 401 && !isAuthRoute(url)) {
+    if (res.status === 401 && !isCredentialCheckRoute(url)) {
       handleUnauthorized();
     }
 
@@ -132,7 +154,7 @@ export async function registerAdmin(
 
   if (!res.ok) {
     const errorBody = await res.json().catch(() => ({}));
-    throw new ApiError(errorBody.error || `HTTP ${res.status}`, res.status);
+    throw new ApiError(extractErrorMessage(errorBody, res.status), res.status);
   }
 
   return res.json();
@@ -199,7 +221,6 @@ export async function changePassword(
 export async function fetchStats(): Promise<StatsOverview> {
   const stats = await fetchJson<StatsOverview>(`${API_BASE}/stats`);
   if (process.env.NODE_ENV === "development") {
-    // eslint-disable-next-line no-console
     console.log("[fetchStats] raw response:", stats);
   }
   return stats;

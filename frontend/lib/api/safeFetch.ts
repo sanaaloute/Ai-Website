@@ -169,3 +169,27 @@ export async function safeFetchJson<T = unknown>(
     return error;
   }
 }
+
+/**
+ * Fetch with auth headers that returns the raw Response — for SSE streams and
+ * binary downloads, where the body must not be consumed here.
+ *
+ * On 401, attempts to refresh the session and retry once. Safe to retry
+ * because callers only ever send re-creatable JSON string bodies.
+ */
+export async function fetchRawWithAuthRetry(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const doFetch = () => fetch(input, withAuthInit(init));
+
+  const response = await doFetch();
+  if (response.status === 401 && !isAuthRefreshRequest(input)) {
+    const refreshed = await refreshAuthToken();
+    if (refreshed) {
+      return doFetch();
+    }
+    clearAuthToken();
+  }
+  return response;
+}

@@ -40,6 +40,13 @@ interface ResetPasswordDto {
   redirectTo?: string;
 }
 
+interface UpdatePasswordDto {
+  password: string;
+  accessToken?: string;
+  refreshToken?: string;
+  code?: string;
+}
+
 const REFRESH_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 @Controller('api')
@@ -233,6 +240,54 @@ export class AuthController {
       throw new HttpException({ success: false, error: error.message }, HttpStatus.BAD_REQUEST);
     }
     return { success: true, message: 'Password reset email sent' };
+  }
+
+  @Post('auth/update-password')
+  async updatePassword(@Body() body: UpdatePasswordDto) {
+    if (!body.password || body.password.length < 6) {
+      throw new HttpException(
+        { success: false, error: 'password required (min 6 characters)' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // Exactly one grant shape: the implicit-flow token pair from the recovery
+    // email's URL hash, or the PKCE code from its query param.
+    const hasTokenPair = !!(body.accessToken && body.refreshToken);
+    const hasCode = !!body.code;
+    if (hasTokenPair === hasCode) {
+      throw new HttpException(
+        { success: false, error: 'provide either accessToken and refreshToken, or code' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // Per-request client: setSession/exchangeCodeForSession mutate in-memory
+    // auth state, which must not leak into the shared anon singleton.
+    const client = this.supabase.createAnonClient();
+    const { error: sessionError } = hasTokenPair
+      ? await client.auth.setSession({
+          access_token: body.accessToken!,
+          refresh_token: body.refreshToken!,
+        })
+      : await client.auth.exchangeCodeForSession(body.code!);
+    if (sessionError) throw this.recoveryGrantError(sessionError);
+
+    const { error } = await client.auth.updateUser({ password: body.password });
+    if (error) throw this.recoveryGrantError(error);
+
+    return { success: true, message: 'Password updated' };
+  }
+
+  /** Expired/invalid recovery grants are credential failures (401), not bad input (400). */
+  private recoveryGrantError(error: { message: string }): HttpException {
+    const msg = error.message.toLowerCase();
+    const isInvalidGrant =
+      msg.includes('invalid') || msg.includes('expired') || msg.includes('grant') || msg.includes('token');
+    return new HttpException(
+      { success: false, error: error.message },
+      isInvalidGrant ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST,
+    );
   }
 
   @Post('reset')
