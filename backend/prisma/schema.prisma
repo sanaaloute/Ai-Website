@@ -331,10 +331,6 @@ model admin_password_resets {
   @@map("admin_password_resets")
 }
 
-model alembic_version {
-  version_num String @id(map: "alembic_version_pkc") @db.VarChar(32)
-}
-
 model engagement_heatmap {
   id    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   day   String   @db.VarChar

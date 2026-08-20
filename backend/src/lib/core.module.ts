@@ -20,6 +20,7 @@ import { RedisService } from './redis.service';
 import { SandboxStateService } from './sandbox-state.service';
 import { IdempotencyService } from './idempotency.service';
 import { CookieService } from './cookie.service';
+import { MailService } from './mail.service';
 import { PrismaService } from './prisma.service';
 import { ProviderKeysService } from '@/modules/profile/provider-keys.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
@@ -30,7 +31,7 @@ import { MetricsInterceptor } from './metrics.interceptor';
 @Global()
 @Module({
   controllers: [MetricsController],
-  providers: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }],
-  exports: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService],
+  providers: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, MailService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }],
+  exports: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, MailService, PrismaService, EncryptionService, IntegrationTokenService, ProviderKeysService, EntitlementsService, MetricsService],
 })
 export class CoreModule {}

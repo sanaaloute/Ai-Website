@@ -36,6 +36,8 @@ export const fr: Dictionary = {
     settings: "Paramètres",
     logout: "Déconnexion",
     logoutSuccess: "Déconnecté avec succès",
+    noActivity: "Aucune activité récente",
+    viewAllActivity: "Voir toute l'activité",
   },
   dashboard: {
     title: "Vue d'ensemble",
@@ -137,6 +139,8 @@ export const fr: Dictionary = {
     subtitle: "Analyses sur l'engagement, l'utilisation des fonctionnalités et les patterns d'activité.",
     charts: {
       dauWau: "DAU vs WAU (30 derniers jours)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "Utilisation des fonctionnalités",
       heatmap: "Carte thermique d'engagement (Jour / Heure)",
     },
@@ -173,6 +177,7 @@ export const fr: Dictionary = {
     },
     sections: {
       personalInfo: "Informations personnelles",
+      security: "Sécurité",
     },
     fields: {
       fullName: "Nom complet",
@@ -182,11 +187,24 @@ export const fr: Dictionary = {
       company: "Entreprise",
       location: "Localisation",
       bio: "Bio",
+      currentPassword: "Mot de passe actuel",
+      newPassword: "Nouveau mot de passe",
+      confirmPassword: "Confirmer le nouveau mot de passe",
     },
     saving: "Enregistrement...",
     saveChanges: "Enregistrer les modifications",
+    memberSince: "Membre depuis {{date}}",
+    changePassword: "Changer le mot de passe",
+    changing: "Modification...",
+    errors: {
+      passwordMismatch: "Les mots de passe ne correspondent pas.",
+      passwordTooShort: "Le mot de passe doit contenir au moins 8 caractères.",
+    },
     toast: {
       updated: "Profil mis à jour",
+      updateFailed: "Échec de la mise à jour du profil",
+      passwordChanged: "Mot de passe modifié avec succès",
+      passwordChangeFailed: "Échec du changement de mot de passe",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const fr: Dictionary = {
       security: "Sécurité",
     },
     notifications: {
+      activityAlerts: {
+        label: "Alertes d'activité",
+        description: "Afficher un badge sur la cloche de notification lorsqu'il y a une nouvelle activité d'administration.",
+      },
       email: {
         label: "Notifications par e-mail",
         description: "Recevez des alertes sur l'activité des utilisateurs et les événements système.",

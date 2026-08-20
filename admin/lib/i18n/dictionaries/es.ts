@@ -36,6 +36,8 @@ export const es: Dictionary = {
     settings: "Configuración",
     logout: "Cerrar sesión",
     logoutSuccess: "Sesión cerrada correctamente",
+    noActivity: "Sin actividad reciente",
+    viewAllActivity: "Ver toda la actividad",
   },
   dashboard: {
     title: "Resumen",
@@ -137,6 +139,8 @@ export const es: Dictionary = {
     subtitle: "Análisis de participación, uso de funciones y patrones de actividad.",
     charts: {
       dauWau: "DAU vs WAU (últimos 30 días)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "Uso de funciones",
       heatmap: "Mapa de calor de participación (Día / Hora)",
     },
@@ -173,6 +177,7 @@ export const es: Dictionary = {
     },
     sections: {
       personalInfo: "Información personal",
+      security: "Seguridad",
     },
     fields: {
       fullName: "Nombre completo",
@@ -182,11 +187,24 @@ export const es: Dictionary = {
       company: "Empresa",
       location: "Ubicación",
       bio: "Biografía",
+      currentPassword: "Contraseña actual",
+      newPassword: "Nueva contraseña",
+      confirmPassword: "Confirmar nueva contraseña",
     },
     saving: "Guardando...",
     saveChanges: "Guardar cambios",
+    memberSince: "Miembro desde {{date}}",
+    changePassword: "Cambiar contraseña",
+    changing: "Cambiando...",
+    errors: {
+      passwordMismatch: "Las contraseñas no coinciden.",
+      passwordTooShort: "La contraseña debe tener al menos 8 caracteres.",
+    },
     toast: {
       updated: "Perfil actualizado",
+      updateFailed: "Error al actualizar el perfil",
+      passwordChanged: "Contraseña cambiada correctamente",
+      passwordChangeFailed: "Error al cambiar la contraseña",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const es: Dictionary = {
       security: "Seguridad",
     },
     notifications: {
+      activityAlerts: {
+        label: "Alertas de actividad",
+        description: "Mostrar una insignia en la campana de notificaciones cuando haya nueva actividad de administración.",
+      },
       email: {
         label: "Notificaciones por correo",
         description: "Recibe alertas sobre actividad de usuarios y eventos del sistema.",

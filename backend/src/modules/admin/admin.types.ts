@@ -27,4 +27,5 @@ export interface AdminProfile {
   email: string;
   full_name: string;
   role: string;
+  created_at: string;
 }

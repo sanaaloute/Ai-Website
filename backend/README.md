@@ -54,7 +54,7 @@ Optional integrations become real SDK calls when configured:
 - Billing: `/api/checkout`, `/api/billing/portal`, `/api/billing/sync-checkout-session`, `/api/paddle/webhook`
 - User / Account: `/api/profile`, `/api/ai-website-api-key`, `/api/conversation-state`
 - Auth: `/api/auth/session`, `/api/reset`
-- Utilities: `/api/screenshot`, `/api/search`
+- Utilities: `/api/screenshot`
 
 ## PocketBase e-commerce deployments
 

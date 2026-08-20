@@ -128,7 +128,7 @@ function readSSE(url, onEvent, timeoutMs = 6 * 60 * 1000) {
 
 async function getSandboxFile(sandboxId, filePath) {
   const res = await fetch(
-    `${BASE_URL}/api/get-sandbox-file?sandboxId=${encodeURIComponent(sandboxId)}&path=${encodeURIComponent(filePath)}`,
+    `${BASE_URL}/api/sandbox-file?sandboxId=${encodeURIComponent(sandboxId)}&path=${encodeURIComponent(filePath)}`,
     { headers: { Authorization: `Bearer ${TOKEN}` } },
   );
   const text = await res.text();
@@ -139,7 +139,7 @@ async function getSandboxFile(sandboxId, filePath) {
     data = { raw: text };
   }
   if (!res.ok) {
-    throw new Error(`GET /api/get-sandbox-file failed ${res.status}: ${JSON.stringify(data)}`);
+    throw new Error(`GET /api/sandbox-file failed ${res.status}: ${JSON.stringify(data)}`);
   }
   return data;
 }

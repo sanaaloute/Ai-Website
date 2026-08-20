@@ -34,6 +34,8 @@ export const en = {
     settings: "Settings",
     logout: "Log out",
     logoutSuccess: "Logged out successfully",
+    noActivity: "No recent activity",
+    viewAllActivity: "View all activity",
   },
   dashboard: {
     title: "Overview",
@@ -135,6 +137,8 @@ export const en = {
     subtitle: "Analytics on user engagement, feature usage, and activity patterns.",
     charts: {
       dauWau: "DAU vs WAU (Last 30 Days)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "Feature Usage",
       heatmap: "Engagement Heatmap (Day / Hour)",
     },
@@ -171,6 +175,7 @@ export const en = {
     },
     sections: {
       personalInfo: "Personal Information",
+      security: "Security",
     },
     fields: {
       fullName: "Full Name",
@@ -180,11 +185,24 @@ export const en = {
       company: "Company",
       location: "Location",
       bio: "Bio",
+      currentPassword: "Current Password",
+      newPassword: "New Password",
+      confirmPassword: "Confirm New Password",
     },
     saving: "Saving...",
     saveChanges: "Save Changes",
+    memberSince: "Member since {{date}}",
+    changePassword: "Change Password",
+    changing: "Changing...",
+    errors: {
+      passwordMismatch: "Passwords do not match.",
+      passwordTooShort: "Password must be at least 8 characters.",
+    },
     toast: {
       updated: "Profile updated",
+      updateFailed: "Failed to update profile",
+      passwordChanged: "Password changed successfully",
+      passwordChangeFailed: "Failed to change password",
     },
   },
   settings: {
@@ -196,6 +214,10 @@ export const en = {
       security: "Security",
     },
     notifications: {
+      activityAlerts: {
+        label: "Activity Alerts",
+        description: "Show a badge on the notification bell when there is new admin activity.",
+      },
       email: {
         label: "Email Notifications",
         description: "Receive alerts about user activity and system events.",

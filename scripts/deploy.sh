@@ -70,7 +70,7 @@ if [[ "$migrate_ok" -ne 1 ]]; then
   cat >&2 <<'MSG'
 
 ✗ Migration failed.
-  If this database was created from raw SQL (users_schema.sql) rather than by
+  If this database was created from legacy raw SQL dumps rather than by
   Prisma, baseline it ONCE and re-run deploy, e.g.:
     docker compose run --rm backend npx prisma migrate resolve --applied 20250630000000_init
   (mark every already-applied historical migration the same way, oldest first)

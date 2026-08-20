@@ -8,7 +8,8 @@ AI-native application builder. Users describe an app in natural language; AI-Web
 ai-website-project/
 ├── frontend/          # Next.js 16 user-facing app (builder, landing, projects, billing)
 ├── admin/             # Next.js 16 admin dashboard (users, subscriptions, generations)
-└── backend/    # NestJS 11 API gateway (AI, sandboxes, jobs, billing, auth)
+├── backend/           # NestJS 11 API gateway (AI, sandboxes, jobs, billing, auth)
+└── openhost/          # OpenHost hosting panel (Coolify fork, git submodule) — default deploy target
 ```
 
 ## Stack
@@ -20,6 +21,10 @@ ai-website-project/
 
 ## Quick start
 
+0. If you need the OpenHost deploy panel, fetch the submodule:
+   ```bash
+   git submodule update --init openhost
+   ```
 1. Copy and fill environment variables:
    ```bash
    cp backend/.env.example backend/.env
@@ -28,16 +33,29 @@ ai-website-project/
 2. Start Redis (required for queues and sandbox state).
 3. Run the backend:
    ```bash
-   cd backend-nestjs
+   cd backend
    npm install
    npm run build
    npm run start
    ```
-4. Run the frontend and admin:
+4. Run the frontend and admin (ports are pinned: frontend 3000, admin 3001):
    ```bash
    cd frontend && npm install && npm run dev
    cd admin && npm install && npm run dev
    ```
+
+## Production scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/deploy.sh` | Full redeploy: teardown, build, migrations, nginx + TLS |
+| `scripts/upgrade.sh` | In-place upgrade: git pull, rebuild, recreate changed services |
+| `scripts/status.sh` | Service status + nginx routing check |
+| `scripts/logs.sh [service]` | Follow logs (all or named services) |
+| `scripts/restart.sh [service]` | Restart all or named services (no rebuild) |
+| `scripts/stop.sh` / `scripts/start.sh` | Stop / start the stack (no rebuild) |
+
+See `DEPLOYMENT.md` for the full deployment runbook.
 
 See `backend/README.md`, `backend/API.md`, and `backend/ADMIN_API.md` for detailed endpoint and deployment guidance.
 
@@ -64,4 +82,3 @@ Frontend and admin requests must use `credentials: 'include'`. The backend still
 - [`backend/API.md`](backend/API.md) — user/app API reference
 - [`backend/ADMIN_API.md`](backend/ADMIN_API.md) — admin API reference
 - [`backend/README.md`](backend/README.md) — backend deployment guide
-- [`API_DEPLOYMENT_GUIDE.md`](API_DEPLOYMENT_GUIDE.md) — legacy deployment notes

@@ -443,19 +443,6 @@ export class SandboxController {
     return { success: true, path: body.relativePath };
   }
 
-  @Get('get-sandbox-file')
-  @UseGuards(AuthGuard, SandboxOwnershipGuard)
-  async getSandboxFileLegacy(@Query('sandboxId') sandboxId: string, @Query('path') path: string) {
-    if (!sandboxId || !path) {
-      throw new HttpException({ success: false, error: 'sandboxId and path required' }, HttpStatus.BAD_REQUEST);
-    }
-    const content = await this.e2b.readFile(sandboxId, path);
-    if (content === null) {
-      throw new HttpException({ success: false, error: 'File not found' }, HttpStatus.NOT_FOUND);
-    }
-    return { success: true, path, content };
-  }
-
   @Post('sandbox-snapshot/restore')
   @UseGuards(AuthGuard, SandboxOwnershipGuard)
   async restoreSandboxSnapshot(

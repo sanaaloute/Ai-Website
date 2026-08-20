@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Search, Download, Ban, CheckCircle, Trash2 } from "lucide-react";
@@ -26,19 +27,27 @@ import { User, UserDetail } from "@/lib/types";
 import { useToastStore } from "@/store/ui-store";
 import { useTranslation, useFormatters, useMockLabels } from "@/lib/i18n";
 
-export default function UsersPage() {
+function UsersPageContent() {
   const { t } = useTranslation();
   const { formatDate } = useFormatters();
   const labels = useMockLabels();
   const queryClient = useQueryClient();
   const { addToast } = useToastStore();
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams.get("search") ?? "";
   const [page, setPage] = useState(0);
   const [pageSize] = useState(20);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(urlSearch);
   const [statusFilter, setStatusFilter] = useState("");
   const [detailUser, setDetailUser] = useState<UserDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // Sync search state when arriving with a ?search= param (e.g. from the header search)
+  useEffect(() => {
+    setSearch(urlSearch);
+    setPage(0);
+  }, [urlSearch]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["users", page, pageSize, search, statusFilter],
@@ -275,5 +284,19 @@ export default function UsersPage() {
         loading={detailLoading}
       />
     </div>
+  );
+}
+
+export default function UsersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-24">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan border-t-transparent" />
+        </div>
+      }
+    >
+      <UsersPageContent />
+    </Suspense>
   );
 }

@@ -5,11 +5,14 @@ import { randomBytes, randomUUID } from 'crypto';
 import { env } from '@/config/env';
 import { SupabaseService } from '@/lib/supabase.service';
 import { StorageService } from '@/lib/storage.service';
+import { MailService } from '@/lib/mail.service';
 import {
   AdminForgotPasswordDto,
   AdminLoginDto,
   AdminRegisterDto,
   AdminResetPasswordDto,
+  AdminUpdateProfileDto,
+  AdminChangePasswordDto,
   CancelSubscriptionDto,
   UpdateUserStatusDto,
   UserListQueryDto,
@@ -27,6 +30,7 @@ export class AdminService {
     private readonly supabase: SupabaseService,
     private readonly storage: StorageService,
     private readonly paddle: PaddleService,
+    private readonly mail: MailService,
   ) {}
 
   private signToken(payload: AdminJwtPayload): string {
@@ -43,6 +47,7 @@ export class AdminService {
       email: admin.email,
       full_name: admin.full_name ?? '',
       role: admin.role,
+      created_at: admin.created_at,
     };
   }
 
@@ -190,6 +195,26 @@ export class AdminService {
         .update({ reset_token: token, reset_token_expires_at: expiresAt })
         .eq('id', admin.id);
 
+      if (this.mail.configured) {
+        const resetUrl = `${env().adminUrl}/reset-password?token=${token}`;
+        await this.mail.sendMail({
+          to: admin.email,
+          subject: 'Reset your admin password',
+          text: [
+            'A password reset was requested for your admin account.',
+            '',
+            `Reset your password here: ${resetUrl}`,
+            '',
+            'This link expires in 1 hour. If you did not request a password reset, you can ignore this email.',
+          ].join('\n'),
+          html: [
+            '<p>A password reset was requested for your admin account.</p>',
+            `<p><a href="${resetUrl}">Reset your password</a></p>`,
+            '<p>This link expires in 1 hour. If you did not request a password reset, you can ignore this email.</p>',
+          ].join(''),
+        });
+      }
+
       if (env().nodeEnv === 'development') {
         response.reset_token = token;
       }
@@ -243,6 +268,81 @@ export class AdminService {
 
   getMe(admin: AdminUser) {
     return this.toProfile(admin);
+  }
+
+  async updateProfile(admin: AdminUser, dto: AdminUpdateProfileDto) {
+    if (dto.full_name === undefined && dto.email === undefined) {
+      throw new HttpException(
+        { success: false, error: 'Provide at least one field to update.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    if (dto.email !== undefined && dto.email !== admin.email) {
+      const { data: existing } = await this.supabase.admin
+        .from('admin_users')
+        .select('id')
+        .eq('email', dto.email)
+        .neq('id', admin.id)
+        .single();
+
+      if (existing) {
+        throw new HttpException(
+          { success: false, error: 'An admin with this email already exists.' },
+          HttpStatus.CONFLICT,
+        );
+      }
+    }
+
+    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (dto.full_name !== undefined) updates.full_name = dto.full_name;
+    if (dto.email !== undefined) updates.email = dto.email;
+
+    const { data: updated, error } = await this.supabase.admin
+      .from('admin_users')
+      .update(updates)
+      .eq('id', admin.id)
+      .select('*')
+      .single();
+
+    if (error || !updated) {
+      throw new HttpException(
+        { success: false, error: 'Failed to update profile' },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    await this.logActivity(admin, 'updated profile', `Admin #${admin.id}`, admin.id, {
+      updatedFields: Object.keys(updates).filter((k) => k !== 'updated_at'),
+    });
+
+    return this.toProfile(updated as unknown as AdminUser);
+  }
+
+  async changePassword(admin: AdminUser, dto: AdminChangePasswordDto) {
+    if (!compareSync(dto.current_password, admin.password_hash)) {
+      throw new HttpException(
+        { success: false, error: 'Current password is incorrect.' },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    const passwordHash = hashSync(dto.new_password, 12);
+    const { error } = await this.supabase.admin
+      .from('admin_users')
+      .update({ password_hash: passwordHash, updated_at: new Date().toISOString() })
+      .eq('id', admin.id);
+
+    if (error) {
+      throw new HttpException(
+        { success: false, error: 'Failed to update password' },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+
+    await this.logActivity(admin, 'changed password', `Admin #${admin.id}`, admin.id);
+
+    return { success: true, message: 'Password updated successfully.' };
   }
 
   private formatDate(date: Date): string {

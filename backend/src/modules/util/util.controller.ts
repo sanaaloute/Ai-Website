@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Query, Res, HttpStatus, Logger, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Res, HttpStatus, Logger, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { AuthGuard } from '@/common/guards/auth.guard';
 
@@ -30,13 +30,5 @@ export class UtilController {
       this.logger.error(`screenshot error: ${err instanceof Error ? err.message : String(err)}`);
       res.status(HttpStatus.NOT_FOUND).json({ success: false, error: 'Screenshot unavailable' });
     }
-  }
-
-  @Post('search')
-  search() {
-    return {
-      results: [],
-      message: 'URL search is disabled. Use the AI agent instead.',
-    };
   }
 }

@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Search, Settings, User, LogOut, Globe, Check } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Bell, Search, Settings, User, LogOut, Globe, Check, Shield } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,16 +17,46 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useSidebarStore } from "@/store/ui-store";
 import { useAuthStore } from "@/store/auth-store";
-import { useToastStore } from "@/store/ui-store";
-import { logoutAdmin } from "@/lib/api/client";
-import { useTranslation, LOCALE_LABELS, Locale } from "@/lib/i18n";
+import { useToastStore, usePreferencesStore } from "@/store/ui-store";
+import { logoutAdmin, fetchActivity } from "@/lib/api/client";
+import { useTranslation, useFormatters, LOCALE_LABELS, Locale } from "@/lib/i18n";
 
 export function Header() {
   const router = useRouter();
   const { collapsed } = useSidebarStore();
   const { user, logout } = useAuthStore();
   const { addToast } = useToastStore();
+  const {
+    activityAlerts,
+    lastSeenActivityAt,
+    setLastSeenActivityAt,
+  } = usePreferencesStore();
   const { t, locale, setLocale } = useTranslation();
+  const { formatRelativeTime } = useFormatters();
+  const [search, setSearch] = useState("");
+
+  const { data: activity } = useQuery({
+    queryKey: ["activity", 10],
+    queryFn: () => fetchActivity(10),
+  });
+
+  const latestActivityAt = activity?.[0]?.timestamp ?? null;
+  const hasUnread =
+    activityAlerts &&
+    latestActivityAt !== null &&
+    (lastSeenActivityAt === null || latestActivityAt > lastSeenActivityAt);
+
+  const handleNotificationsOpen = (open: boolean) => {
+    if (open) {
+      setLastSeenActivityAt(latestActivityAt ?? new Date().toISOString());
+    }
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && search.trim()) {
+      router.push(`/users?search=${encodeURIComponent(search.trim())}`);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -48,6 +80,9 @@ export function Header() {
           <Input
             placeholder={t("header.searchPlaceholder")}
             className="pl-9 bg-white/5 border-white/5"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
           />
         </div>
       </div>
@@ -78,10 +113,52 @@ export function Header() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button variant="ghost" size="icon" className="relative" aria-label={t("header.notifications")}>
-          <Bell className="h-5 w-5" />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-cyan" />
-        </Button>
+        {/* Notifications */}
+        <DropdownMenu onOpenChange={handleNotificationsOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="relative" aria-label={t("header.notifications")}>
+              <Bell className="h-5 w-5" />
+              {hasUnread && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-cyan" />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-80" align="end">
+            <DropdownMenuLabel className="text-xs text-muted-foreground uppercase tracking-wider">
+              {t("header.notifications")}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {!activity || activity.length === 0 ? (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                {t("header.noActivity")}
+              </div>
+            ) : (
+              activity.map((log) => (
+                <DropdownMenuItem key={log.id} className="flex items-start gap-3 py-2">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/5 mt-0.5">
+                    <Shield className="h-3.5 w-3.5 text-cyan" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-foreground truncate">
+                      <span className="font-medium">{log.admin}</span> {log.action}{" "}
+                      <span className="text-muted-foreground">{log.target}</span>
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">
+                      {formatRelativeTime(log.timestamp)}
+                    </p>
+                  </div>
+                </DropdownMenuItem>
+              ))
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => router.push("/logs")}
+              className="justify-center text-xs text-cyan"
+            >
+              {t("header.viewAllActivity")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -26,6 +26,8 @@ import {
   AdminLoginDto,
   AdminForgotPasswordDto,
   AdminResetPasswordDto,
+  AdminUpdateProfileDto,
+  AdminChangePasswordDto,
   UpdateUserStatusDto,
   CancelSubscriptionDto,
   UserListQueryDto,
@@ -80,6 +82,18 @@ export class AdminController {
   @UseGuards(AdminAuthGuard)
   getMe(@CurrentAdmin() admin: AdminUser) {
     return this.adminService.getMe(admin);
+  }
+
+  @Patch('auth/profile')
+  @UseGuards(AdminAuthGuard)
+  updateProfile(@CurrentAdmin() admin: AdminUser, @Body() dto: AdminUpdateProfileDto) {
+    return this.adminService.updateProfile(admin, dto);
+  }
+
+  @Post('auth/change-password')
+  @UseGuards(AdminAuthGuard)
+  changePassword(@CurrentAdmin() admin: AdminUser, @Body() dto: AdminChangePasswordDto) {
+    return this.adminService.changePassword(admin, dto);
   }
 
   @Get('stats')

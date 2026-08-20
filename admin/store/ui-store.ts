@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
 interface SidebarState {
   collapsed: boolean;
@@ -36,3 +37,24 @@ export const useToastStore = create<ToastState>((set) => ({
       toasts: state.toasts.filter((t) => t.id !== id),
     })),
 }));
+
+interface PreferencesState {
+  activityAlerts: boolean;
+  lastSeenActivityAt: string | null;
+  setActivityAlerts: (value: boolean) => void;
+  setLastSeenActivityAt: (value: string) => void;
+}
+
+export const usePreferencesStore = create<PreferencesState>()(
+  persist(
+    (set) => ({
+      activityAlerts: true,
+      lastSeenActivityAt: null,
+      setActivityAlerts: (value) => set({ activityAlerts: value }),
+      setLastSeenActivityAt: (value) => set({ lastSeenActivityAt: value }),
+    }),
+    {
+      name: "ai-website-preferences",
+    }
+  )
+);

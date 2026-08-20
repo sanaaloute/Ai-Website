@@ -36,6 +36,8 @@ export const hi: Dictionary = {
     settings: "सेटिंग्स",
     logout: "लॉग आउट",
     logoutSuccess: "सफलतापूर्वक लॉग आउट हो गया",
+    noActivity: "कोई हालिया गतिविधि नहीं",
+    viewAllActivity: "सभी गतिविधि देखें",
   },
   dashboard: {
     title: "अवलोकन",
@@ -137,6 +139,8 @@ export const hi: Dictionary = {
     subtitle: "उपयोगकर्ता सहभागिता, सुविधा उपयोग और गतिविधि पैटर्न पर विश्लेषण।",
     charts: {
       dauWau: "DAU बनाम WAU (पिछले 30 दिन)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "सुविधा उपयोग",
       heatmap: "सहभागिता हीटमैप (दिन / घंटा)",
     },
@@ -173,6 +177,7 @@ export const hi: Dictionary = {
     },
     sections: {
       personalInfo: "व्यक्तिगत जानकारी",
+      security: "सुरक्षा",
     },
     fields: {
       fullName: "पूरा नाम",
@@ -182,11 +187,24 @@ export const hi: Dictionary = {
       company: "कंपनी",
       location: "स्थान",
       bio: "जैव",
+      currentPassword: "वर्तमान पासवर्ड",
+      newPassword: "नया पासवर्ड",
+      confirmPassword: "नए पासवर्ड की पुष्टि करें",
     },
     saving: "सहेजा जा रहा है...",
     saveChanges: "परिवर्तन सहेजें",
+    memberSince: "{{date}} से सदस्य",
+    changePassword: "पासवर्ड बदलें",
+    changing: "बदल रहा है...",
+    errors: {
+      passwordMismatch: "पासवर्ड मेल नहीं खाते।",
+      passwordTooShort: "पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।",
+    },
     toast: {
       updated: "प्रोफाइल अपडेट की गई",
+      updateFailed: "प्रोफ़ाइल अपडेट करने में विफल",
+      passwordChanged: "पासवर्ड सफलतापूर्वक बदला गया",
+      passwordChangeFailed: "पासवर्ड बदलने में विफल",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const hi: Dictionary = {
       security: "सुरक्षा",
     },
     notifications: {
+      activityAlerts: {
+        label: "गतिविधि अलर्ट",
+        description: "नई एडमिन गतिविधि होने पर नोटिफ़िकेशन बेल पर बैज दिखाएं।",
+      },
       email: {
         label: "ईमेल सूचनाएँ",
         description: "उपयोगकर्ता गतिविधि और सिस्टम घटनाओं के बारे में अलर्ट प्राप्त करें।",

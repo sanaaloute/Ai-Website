@@ -159,13 +159,39 @@ export async function resetPassword(
   });
 }
 
-export async function fetchMe(): Promise<{
+export interface AdminProfile {
   id: string;
   email: string;
   full_name: string;
   role: string;
-}> {
-  return fetchJson(`${API_BASE}/auth/me`);
+  created_at?: string;
+}
+
+export async function fetchMe(): Promise<AdminProfile> {
+  return fetchJson<AdminProfile>(`${API_BASE}/auth/me`);
+}
+
+export async function updateProfile(payload: {
+  full_name?: string;
+  email?: string;
+}): Promise<AdminProfile> {
+  return fetchJson<AdminProfile>(`${API_BASE}/auth/profile`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function changePassword(
+  current_password: string,
+  new_password: string
+): Promise<{ success: boolean; message: string }> {
+  return fetchJson<{ success: boolean; message: string }>(
+    `${API_BASE}/auth/change-password`,
+    {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }
+  );
 }
 
 // ─── Dashboard Data ─────────────────────────────────────────────────

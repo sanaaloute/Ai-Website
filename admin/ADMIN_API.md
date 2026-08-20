@@ -153,6 +153,18 @@ Authenticate an admin and receive a JWT access token.
 
 ---
 
+#### `POST /auth/logout`
+
+Log out the current admin. Clears the `lc_admin_token` httpOnly cookie.
+
+**Response `200 OK`**
+
+```json
+{ "success": true }
+```
+
+---
+
 #### `POST /auth/forgot-password`
 
 Request a password reset token. Always returns the same generic message so the endpoint cannot be used to enumerate accounts.
@@ -573,6 +585,194 @@ Admin activity logs for the Logs page and Dashboard activity feed.
 
 ---
 
+### `GET /generations`
+
+Paginated, filterable list of AI generation runs for the Generations page.
+
+**Query Parameters**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | integer | `1` | Page number |
+| `limit` | integer | `20` | Page size (max 100) |
+| `status` | string | `""` | Exact filter on generation status |
+| `from` | string | `""` | ISO 8601 lower bound on `createdAt` (inclusive) |
+| `to` | string | `""` | ISO 8601 upper bound on `createdAt` (inclusive) |
+
+**Response `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": "gen_1",
+      "userId": "usr_1",
+      "projectId": "prj_1",
+      "threadId": "thr_1",
+      "workflow": "app-builder",
+      "status": "completed",
+      "error": null,
+      "summary": "Generated a Next.js dashboard",
+      "previewUrl": "https://...",
+      "startedAt": "2026-06-08T10:30:00.000Z",
+      "completedAt": "2026-06-08T10:33:12.000Z",
+      "createdAt": "2026-06-08T10:30:00.000Z",
+      "retryCount": 0,
+      "durationMs": 192000,
+      "modelsUsed": ["claude-sonnet-4"],
+      "promptTokens": 12000,
+      "completionTokens": 3400,
+      "totalTokens": 15400
+    }
+  ],
+  "total": 240,
+  "page": 1,
+  "limit": 20
+}
+```
+
+---
+
+### `GET /generations/metrics`
+
+Aggregated generation metrics over the last 30 days for the Generations page.
+
+**Response `200 OK`**
+
+```json
+{
+  "total": 240,
+  "completed": 210,
+  "failed": 22,
+  "avgDurationSeconds": 185,
+  "workflowCounts": { "app-builder": 180, "unknown": 60 },
+  "dailyTrend": [
+    { "date": "2026-05-11", "total": 8, "completed": 7, "failed": 1 }
+  ],
+  "successRate": { "last24h": 91.7, "last7d": 88.2 },
+  "avgDurationMs": 184500,
+  "p95DurationMs": 420000,
+  "avgTotalTokens": 15200,
+  "retryRate": 4.6,
+  "topFailingNodes": [
+    { "node": "generate-code", "attempts": 300, "failures": 12, "failureRate": 4.0 }
+  ]
+}
+```
+
+**Notes**
+- `dailyTrend` contains exactly 30 entries (one per day), oldest first.
+- `successRate.last24h` / `successRate.last7d` are percentages (0–100, one decimal) computed over terminal generations only, or `null` when the window has none.
+- `topFailingNodes` contains up to 10 nodes, sorted by failure count descending.
+
+---
+
+### `GET /queue`
+
+BullMQ agent-job queue metrics for the Queue page.
+
+**Response `200 OK`**
+
+```json
+{
+  "counts": {
+    "waiting": 3,
+    "active": 2,
+    "completed": 1450,
+    "failed": 12,
+    "delayed": 0,
+    "paused": 0
+  },
+  "active": [
+    { "id": "job_1", "userId": "usr_1", "sandboxId": "sbx_1", "projectId": "prj_1", "progress": 40 }
+  ],
+  "waiting": [
+    { "id": "job_2", "userId": "usr_2", "sandboxId": "sbx_2", "projectId": "prj_2", "progress": 0 }
+  ]
+}
+```
+
+**Notes**
+- `active` and `waiting` contain at most 50 jobs each.
+
+---
+
+### `GET /queue/dlq`
+
+Dead-lettered agent jobs (attempts exhausted), newest first.
+
+**Query Parameters**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `limit` | integer | `20` | Page size (max 100) |
+| `offset` | integer | `0` | Number of entries to skip |
+
+**Response `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": "dlq_1",
+      "job_id": "job_9",
+      "payload": { "userId": "usr_1", "sandboxId": "sbx_1" },
+      "error": "Max attempts reached",
+      "failed_at": "2026-06-08T10:30:00.000Z",
+      "requeued_at": null
+    }
+  ],
+  "total": 12,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+---
+
+### `POST /queue/dlq/:id/requeue`
+
+Re-enqueue a dead-lettered job's payload into the agent-jobs queue under a new job id, and stamps `requeued_at` on the dead-job row.
+
+**Response `200 OK`**
+
+```json
+{ "success": true, "jobId": "job_42" }
+```
+
+**Response `404 Not Found`**
+
+```json
+{ "error": "Dead job not found" }
+```
+
+---
+
+### `GET /sandboxes`
+
+Inventory of tracked E2B sandboxes with live health checks.
+
+**Response `200 OK`**
+
+```json
+{
+  "total": 5,
+  "healthy": 4,
+  "items": [
+    {
+      "sandboxId": "sbx_1",
+      "createdAt": "2026-06-08T10:00:00.000Z",
+      "endAt": "2026-06-08T11:00:00.000Z",
+      "renewing": false,
+      "expiresInMinutes": 25,
+      "healthy": true
+    }
+  ]
+}
+```
+
+---
+
 ## Error Handling
 
 All errors are returned as JSON:
@@ -599,6 +799,7 @@ All admin dashboard routes require `Authorization: Bearer <admin_access_token>`.
 ```
 POST   /api/admin/auth/register                { email, password, full_name }  [X-Admin-Registration-Secret]
 POST   /api/admin/auth/login                   { email, password }
+POST   /api/admin/auth/logout
 POST   /api/admin/auth/forgot-password         { email }
 POST   /api/admin/auth/reset-password          { token, new_password }
 GET    /api/admin/auth/me
@@ -612,4 +813,10 @@ GET    /api/admin/subscriptions?page&limit&plan&status
 PATCH  /api/admin/subscriptions/:id/cancel     { reason }
 GET    /api/admin/behavior
 GET    /api/admin/activity?limit
+GET    /api/admin/generations?page&limit&status&from&to
+GET    /api/admin/generations/metrics
+GET    /api/admin/queue
+GET    /api/admin/queue/dlq?limit&offset
+POST   /api/admin/queue/dlq/:id/requeue
+GET    /api/admin/sandboxes
 ```

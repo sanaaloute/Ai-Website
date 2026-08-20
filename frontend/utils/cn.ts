@@ -1,5 +1,6 @@
-import classNames from "classnames";
+import { type ClassValue, clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
 
-export function cn(...classes: classNames.ArgumentArray) {
-  return classNames(...classes);
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
 }

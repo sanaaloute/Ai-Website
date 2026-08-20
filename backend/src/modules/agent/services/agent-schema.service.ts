@@ -48,7 +48,7 @@ export class AgentSchemaService implements OnModuleInit {
         `;
 
         if (!rows || rows.length === 0) {
-          errors.push(`Table "${table.name}" is missing. Run backend-nestjs/agent_memory_schema.sql in Supabase.`);
+          errors.push(`Table "${table.name}" is missing. Apply the Prisma migrations in backend/prisma/migrations (npx prisma migrate deploy).`);
           continue;
         }
 
@@ -57,7 +57,7 @@ export class AgentSchemaService implements OnModuleInit {
         if (missing.length) {
           errors.push(
             `Table "${table.name}" is missing columns: ${missing.join(', ')}. ` +
-            `Run backend-nestjs/agent_memory_schema.sql in the Supabase SQL editor (it drops and recreates the tables; do not run it if you need to keep existing data).`,
+            `Apply the Prisma migrations in backend/prisma/migrations (npx prisma migrate deploy) to bring the table up to date.`,
           );
         }
       } catch (err) {

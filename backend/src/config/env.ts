@@ -106,12 +106,20 @@ export interface Env {
   openhostApiUrl: string;
   openhostApiToken: string;
 
-  morphApiKey: string;
-
   adminJwtSecret: string;
   adminJwtAlgorithm: string;
   adminJwtExpiryMinutes: number;
   adminRegistrationSecret: string;
+
+  /** SMTP mail (optional). When SMTP_HOST is unset, mail sending is disabled. */
+  smtpHost?: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom: string;
+  /** Base URL of the admin panel (used to build password-reset links). */
+  adminUrl: string;
 
   tokenEncryptionKey?: string;
 
@@ -269,12 +277,18 @@ export function buildEnv(): Env {
     openhostApiUrl: getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080',
     openhostApiToken: getEnv('OPENHOST_API_TOKEN') ?? '',
 
-    morphApiKey: getEnv('MORPH_API_KEY') ?? '',
-
     adminJwtSecret,
     adminJwtAlgorithm: getEnv('ADMIN_JWT_ALGORITHM') ?? 'HS256',
     adminJwtExpiryMinutes: parseInt(getEnv('ADMIN_JWT_EXPIRY_MINUTES') ?? '1440', 10),
     adminRegistrationSecret: getEnv('ADMIN_REGISTRATION_SECRET') ?? '',
+
+    smtpHost: getEnv('SMTP_HOST'),
+    smtpPort: parseInt(getEnv('SMTP_PORT') ?? '587', 10),
+    smtpSecure: (getEnv('SMTP_SECURE') ?? 'false') === 'true',
+    smtpUser: getEnv('SMTP_USER'),
+    smtpPass: getEnv('SMTP_PASS'),
+    smtpFrom: getEnv('SMTP_FROM') ?? 'AI-Website <no-reply@ai-web-builder.com>',
+    adminUrl: (getEnv('ADMIN_URL') ?? 'http://localhost:3001').replace(/\/+$/, ''),
 
     tokenEncryptionKey,
 

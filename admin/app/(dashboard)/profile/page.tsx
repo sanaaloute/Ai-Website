@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Mail, Shield, Calendar, Save } from "lucide-react";
+import { Mail, Shield, Calendar, Save, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,29 +10,78 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useAuthStore } from "@/store/auth-store";
 import { useToastStore } from "@/store/ui-store";
-import { useTranslation } from "@/lib/i18n";
+import { updateProfile, changePassword } from "@/lib/api/client";
+import { useTranslation, useFormatters } from "@/lib/i18n";
 
 export default function ProfilePage() {
-  const { user } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const { addToast } = useToastStore();
   const { t } = useTranslation();
+  const { formatDate } = useFormatters();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     name: user?.name ?? "",
     email: user?.email ?? "",
-    role: user?.role ?? t("profile.fallback.role"),
-    phone: t("profile.fallback.phone"),
-    company: t("profile.fallback.company"),
-    location: t("profile.fallback.location"),
-    bio: t("profile.fallback.bio"),
   });
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    current: "",
+    next: "",
+    confirm: "",
+  });
+  const [passwordError, setPasswordError] = useState("");
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setSaving(true);
-    setTimeout(() => {
-      setSaving(false);
+    try {
+      const updated = await updateProfile({
+        full_name: form.name,
+        email: form.email,
+      });
+      setUser({
+        id: updated.id,
+        name: updated.full_name,
+        email: updated.email,
+        role: updated.role,
+        createdAt: updated.created_at ?? user?.createdAt,
+      });
       addToast({ title: t("profile.toast.updated"), variant: "success" });
-    }, 600);
+    } catch (err) {
+      addToast({
+        title: t("profile.toast.updateFailed"),
+        description: err instanceof Error ? err.message : undefined,
+        variant: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setPasswordError("");
+
+    if (passwordForm.next.length < 8) {
+      setPasswordError(t("profile.errors.passwordTooShort"));
+      return;
+    }
+
+    if (passwordForm.next !== passwordForm.confirm) {
+      setPasswordError(t("profile.errors.passwordMismatch"));
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changePassword(passwordForm.current, passwordForm.next);
+      setPasswordForm({ current: "", next: "", confirm: "" });
+      addToast({ title: t("profile.toast.passwordChanged"), variant: "success" });
+    } catch (err) {
+      setPasswordError(
+        err instanceof Error ? err.message : t("profile.toast.passwordChangeFailed")
+      );
+    } finally {
+      setChangingPassword(false);
+    }
   };
 
   return (
@@ -71,10 +120,12 @@ export default function ProfilePage() {
                 <Shield className="mr-1 h-3 w-3" />
                 {user?.role ?? t("profile.fallback.role")}
               </Badge>
-              <Badge variant="outline" className="text-xs">
-                <Calendar className="mr-1 h-3 w-3" />
-                {t("profile.fallback.memberSince")}
-              </Badge>
+              {user?.createdAt && (
+                <Badge variant="outline" className="text-xs">
+                  <Calendar className="mr-1 h-3 w-3" />
+                  {t("profile.memberSince", { date: formatDate(user.createdAt) })}
+                </Badge>
+              )}
             </div>
           </div>
         </div>
@@ -109,50 +160,79 @@ export default function ProfilePage() {
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="phone">{t("profile.fields.phone")}</Label>
-            <Input
-              id="phone"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
             <Label htmlFor="role">{t("profile.fields.role")}</Label>
-            <Input id="role" value={form.role} disabled className="opacity-60" />
+            <Input id="role" value={user?.role ?? ""} disabled className="opacity-60" />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="company">{t("profile.fields.company")}</Label>
-            <Input
-              id="company"
-              value={form.company}
-              onChange={(e) => setForm({ ...form, company: e.target.value })}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="location">{t("profile.fields.location")}</Label>
-            <Input
-              id="location"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="bio">{t("profile.fields.bio")}</Label>
-          <textarea
-            id="bio"
-            rows={3}
-            className="flex w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan/40 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
-            value={form.bio}
-            onChange={(e) => setForm({ ...form, bio: e.target.value })}
-          />
         </div>
 
         <div className="flex justify-end">
           <Button onClick={handleSave} disabled={saving}>
             <Save className="mr-2 h-4 w-4" />
             {saving ? t("profile.saving") : t("profile.saveChanges")}
+          </Button>
+        </div>
+      </motion.div>
+
+      {/* Change Password */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2 }}
+        className="glass rounded-2xl p-6 space-y-6"
+      >
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-5 w-5 text-cyan" />
+          <h3 className="text-base font-medium text-foreground">{t("profile.sections.security")}</h3>
+        </div>
+        <Separator />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="current-password">{t("profile.fields.currentPassword")}</Label>
+            <Input
+              id="current-password"
+              type="password"
+              value={passwordForm.current}
+              onChange={(e) => setPasswordForm({ ...passwordForm, current: e.target.value })}
+              autoComplete="current-password"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-password">{t("profile.fields.newPassword")}</Label>
+            <Input
+              id="new-password"
+              type="password"
+              value={passwordForm.next}
+              onChange={(e) => setPasswordForm({ ...passwordForm, next: e.target.value })}
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confirm-password">{t("profile.fields.confirmPassword")}</Label>
+            <Input
+              id="confirm-password"
+              type="password"
+              value={passwordForm.confirm}
+              onChange={(e) => setPasswordForm({ ...passwordForm, confirm: e.target.value })}
+              autoComplete="new-password"
+            />
+          </div>
+        </div>
+
+        {passwordError && <p className="text-sm text-red-400">{passwordError}</p>}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={handleChangePassword}
+            disabled={
+              changingPassword ||
+              !passwordForm.current ||
+              !passwordForm.next ||
+              !passwordForm.confirm
+            }
+          >
+            <KeyRound className="mr-2 h-4 w-4" />
+            {changingPassword ? t("profile.changing") : t("profile.changePassword")}
           </Button>
         </div>
       </motion.div>

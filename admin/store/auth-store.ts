@@ -7,6 +7,7 @@ export interface AdminUser {
   email: string;
   role: string;
   avatar?: string;
+  createdAt?: string;
 }
 
 interface AuthState {
@@ -14,6 +15,7 @@ interface AuthState {
   user: AdminUser | null;
   hydrated: boolean;
   login: (user: AdminUser) => void;
+  setUser: (user: AdminUser) => void;
   logout: () => void;
 }
 
@@ -28,6 +30,7 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
           user,
         }),
+      setUser: (user) => set({ user }),
       logout: () => set({ isAuthenticated: false, user: null }),
     }),
     {

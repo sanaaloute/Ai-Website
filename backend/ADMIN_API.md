@@ -6,7 +6,7 @@
 
 ## Setup
 
-Before using the admin API, run `admin_setup.sql` in your Supabase SQL editor. It creates the required `admin_users`, `activity_logs`, `user_sessions`, and `user_events` tables (and adds a `status` column to `users` if missing).
+Before using the admin API, apply the Prisma migrations (`npx prisma migrate deploy` from `backend/`). They create the required `admin_users`, `activity_logs`, `user_sessions`, and `user_events` tables (and add a `status` column to `users` if missing).
 
 ---
 
@@ -128,7 +128,8 @@ Authenticate an admin. On success the backend sets the `lc_admin_token` `httpOnl
     "id": "uuid",
     "email": "admin@example.com",
     "full_name": "Admin User",
-    "role": "admin"
+    "role": "admin",
+    "created_at": "2026-01-01T00:00:00.000Z"
   }
 }
 ```
@@ -154,6 +155,8 @@ Sign out the current admin and clear the `lc_admin_token` cookie.
 #### `POST /auth/forgot-password`
 
 Request a password reset token. Always returns the same generic message so the endpoint cannot be used to enumerate accounts.
+
+When SMTP is configured (see the `SMTP_*` env vars), an email containing a `${ADMIN_URL}/reset-password?token=<token>` link is sent to the admin's address. The link expires after 1 hour. When SMTP is not configured, no email is sent.
 
 **Request Body**
 
@@ -227,8 +230,86 @@ Return the currently authenticated admin's profile.
   "id": "uuid",
   "email": "admin@example.com",
   "full_name": "Admin User",
-  "role": "admin"
+  "role": "admin",
+  "created_at": "2026-01-01T00:00:00.000Z"
 }
+```
+
+---
+
+#### `PATCH /auth/profile`
+
+Update the currently authenticated admin's own profile. At least one of `full_name` / `email` must be provided.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (admin Bearer token) |
+
+**Request Body**
+
+```json
+{
+  "full_name": "New Name",
+  "email": "new-admin@example.com"
+}
+```
+
+**Response `200 OK`** — the updated profile
+
+```json
+{
+  "id": "uuid",
+  "email": "new-admin@example.com",
+  "full_name": "New Name",
+  "role": "admin",
+  "created_at": "2026-01-01T00:00:00.000Z"
+}
+```
+
+**Response `400 Bad Request`**
+
+```json
+{ "success": false, "error": "Provide at least one field to update." }
+```
+
+**Response `409 Conflict`** — when `email` is already used by another admin
+
+```json
+{ "success": false, "error": "An admin with this email already exists." }
+```
+
+---
+
+#### `POST /auth/change-password`
+
+Change the currently authenticated admin's password. Requires the current password for verification.
+
+| Attribute | Value |
+|-----------|-------|
+| **Auth** | Required (admin Bearer token) |
+
+**Request Body**
+
+```json
+{
+  "current_password": "old-min8chars",
+  "new_password": "new-min8chars"
+}
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "message": "Password updated successfully."
+}
+```
+
+**Response `401 Unauthorized`** — when `current_password` does not match
+
+```json
+{ "success": false, "error": "Current password is incorrect." }
 ```
 
 ---
@@ -601,6 +682,8 @@ POST   /api/admin/auth/logout
 POST   /api/admin/auth/forgot-password         { email }
 POST   /api/admin/auth/reset-password          { token, new_password }
 GET    /api/admin/auth/me
+PATCH  /api/admin/auth/profile                 { full_name?, email? }
+POST   /api/admin/auth/change-password         { current_password, new_password }
 
 GET    /api/admin/stats
 GET    /api/admin/users?page&limit&search&status

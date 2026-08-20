@@ -36,6 +36,8 @@ export const pt: Dictionary = {
     settings: "Configurações",
     logout: "Sair",
     logoutSuccess: "Desconectado com sucesso",
+    noActivity: "Nenhuma atividade recente",
+    viewAllActivity: "Ver toda a atividade",
   },
   dashboard: {
     title: "Visão geral",
@@ -137,6 +139,8 @@ export const pt: Dictionary = {
     subtitle: "Análises sobre engajamento, uso de recursos e padrões de atividade.",
     charts: {
       dauWau: "DAU vs WAU (últimos 30 dias)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "Uso de recursos",
       heatmap: "Mapa de calor de engajamento (Dia / Hora)",
     },
@@ -173,6 +177,7 @@ export const pt: Dictionary = {
     },
     sections: {
       personalInfo: "Informações pessoais",
+      security: "Segurança",
     },
     fields: {
       fullName: "Nome completo",
@@ -182,11 +187,24 @@ export const pt: Dictionary = {
       company: "Empresa",
       location: "Localização",
       bio: "Bio",
+      currentPassword: "Senha atual",
+      newPassword: "Nova senha",
+      confirmPassword: "Confirmar nova senha",
     },
     saving: "Salvando...",
     saveChanges: "Salvar alterações",
+    memberSince: "Membro desde {{date}}",
+    changePassword: "Alterar senha",
+    changing: "Alterando...",
+    errors: {
+      passwordMismatch: "As senhas não coincidem.",
+      passwordTooShort: "A senha deve ter pelo menos 8 caracteres.",
+    },
     toast: {
       updated: "Perfil atualizado",
+      updateFailed: "Falha ao atualizar o perfil",
+      passwordChanged: "Senha alterada com sucesso",
+      passwordChangeFailed: "Falha ao alterar a senha",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const pt: Dictionary = {
       security: "Segurança",
     },
     notifications: {
+      activityAlerts: {
+        label: "Alertas de atividade",
+        description: "Mostrar um selo no sino de notificações quando houver nova atividade administrativa.",
+      },
       email: {
         label: "Notificações por e-mail",
         description: "Receba alertas sobre atividade de usuários e eventos do sistema.",

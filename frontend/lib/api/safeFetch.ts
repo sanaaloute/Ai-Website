@@ -51,9 +51,8 @@ function isAuthRefreshRequest(input: RequestInfo | URL): boolean {
   return url.includes('/api/auth/refresh');
 }
 
-/** Default per-request timeouts so a stalled backend can never spin forever. */
+/** Default per-request timeout so a stalled backend can never spin forever. */
 const JSON_TIMEOUT_MS = 15_000;
-const BLOB_TIMEOUT_MS = 60_000;
 
 function withTimeout(init: RequestInit | undefined, timeoutMs: number): RequestInit {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
@@ -166,60 +165,6 @@ export async function safeFetchJson<T = unknown>(
     };
     if (context) {
       console.warn(`[safeFetch] ${context} network error:`, error);
-    }
-    return error;
-  }
-}
-
-/**
- * Fetch for binary responses (blobs).
- * Used for endpoints that return non-JSON data such as images or ZIP files.
- *
- * On 401, attempts to refresh the session and retry once.
- *
- * @param requireAuth - When true (default), injects auth headers/credentials.
- */
-export async function safeFetchBlob(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-  context?: string,
-  requireAuth = true
-): Promise<SafeFetchResult<Blob>> {
-  try {
-    const doFetch = async (): Promise<SafeFetchResult<Blob>> => {
-      const finalInit = requireAuth ? withAuthInit(init) : init;
-      const response = await fetch(input, withTimeout(finalInit, BLOB_TIMEOUT_MS));
-
-      if (!response.ok) {
-        const text = await response.text().catch(() => '');
-        const error: SafeFetchError = {
-          ok: false,
-          status: response.status,
-          statusText: response.statusText,
-          error: extractErrorBodyMessage(text, response)
-        };
-        if (context) {
-          console.warn(`[safeFetchBlob] ${context} failed:`, error);
-        }
-        return error;
-      }
-
-      const blob = await response.blob();
-      return { ok: true, data: blob, status: response.status };
-    };
-
-    return await fetchWithAuthRetry(doFetch, input);
-  } catch (networkError) {
-    const error: SafeFetchError = {
-      ok: false,
-      status: 0,
-      statusText: 'Network Error',
-      error: isTimeoutError(networkError)
-        ? 'Request timed out. Please try again.'
-        : getErrorMessage(networkError)
-    };
-    if (context) {
-      console.warn(`[safeFetchBlob] ${context} network error:`, error);
     }
     return error;
   }

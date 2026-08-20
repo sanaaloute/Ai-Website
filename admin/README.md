@@ -24,7 +24,7 @@ A premium, futuristic admin dashboard for the AI-Website AI app builder platform
 | State (UI) | Zustand |
 | Data Tables | TanStack React Table |
 | Icons | Lucide React |
-| Dates | date-fns |
+| Dates | Intl (via `lib/utils.ts` formatters) |
 | i18n | Custom React Context + JSON dictionaries |
 
 ## Getting Started
@@ -47,7 +47,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The root path redirects to `/dashboard`.
+Open [http://localhost:3001](http://localhost:3001) (the dev server is pinned to port 3001 so it can run alongside the frontend on 3000). The root path redirects to `/dashboard`.
 
 ### Build
 

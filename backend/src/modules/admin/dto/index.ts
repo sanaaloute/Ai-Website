@@ -3,6 +3,8 @@ export * from './admin-register.dto';
 export * from './admin-login.dto';
 export * from './admin-forgot-password.dto';
 export * from './admin-reset-password.dto';
+export * from './admin-update-profile.dto';
+export * from './admin-change-password.dto';
 export * from './update-user-status.dto';
 export * from './cancel-subscription.dto';
 export * from './user-list-query.dto';

@@ -36,6 +36,8 @@ export const zh: Dictionary = {
     settings: "设置",
     logout: "退出登录",
     logoutSuccess: "退出登录成功",
+    noActivity: "暂无最近活动",
+    viewAllActivity: "查看所有活动",
   },
   dashboard: {
     title: "概览",
@@ -137,6 +139,8 @@ export const zh: Dictionary = {
     subtitle: "用户参与度、功能使用和活动模式的分析。",
     charts: {
       dauWau: "日活 vs 周活（近30天）",
+      dau: "日活跃用户",
+      wau: "周活跃用户",
       featureUsage: "功能使用",
       heatmap: "参与热力图（天 / 小时）",
     },
@@ -173,6 +177,7 @@ export const zh: Dictionary = {
     },
     sections: {
       personalInfo: "个人信息",
+      security: "安全",
     },
     fields: {
       fullName: "全名",
@@ -182,11 +187,24 @@ export const zh: Dictionary = {
       company: "公司",
       location: "所在地",
       bio: "简介",
+      currentPassword: "当前密码",
+      newPassword: "新密码",
+      confirmPassword: "确认新密码",
     },
     saving: "保存中...",
     saveChanges: "保存更改",
+    memberSince: "注册于 {{date}}",
+    changePassword: "修改密码",
+    changing: "修改中...",
+    errors: {
+      passwordMismatch: "两次输入的密码不一致。",
+      passwordTooShort: "密码至少需要 8 个字符。",
+    },
     toast: {
       updated: "个人资料已更新",
+      updateFailed: "更新个人资料失败",
+      passwordChanged: "密码修改成功",
+      passwordChangeFailed: "密码修改失败",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const zh: Dictionary = {
       security: "安全",
     },
     notifications: {
+      activityAlerts: {
+        label: "活动提醒",
+        description: "当有新的管理员活动时，在通知铃铛上显示角标。",
+      },
       email: {
         label: "邮件通知",
         description: "接收有关用户活动和系统事件的提醒。",

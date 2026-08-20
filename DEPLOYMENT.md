@@ -96,6 +96,19 @@ Flags: `--no-cache`, `--no-git-pull` (`--request-cert` is deprecated — TLS is
 automatic). The nginx config is re-installed only when it changed (no
 pointless reloads), and certificates are requested automatically when missing.
 
+## 6) Everyday operations
+
+```bash
+bash scripts/status.sh            # service status + nginx routing check
+bash scripts/logs.sh [service]    # follow logs (all services, or e.g. backend worker)
+bash scripts/restart.sh [service] # restart all or named services (no rebuild)
+bash scripts/stop.sh              # stop everything (containers kept)
+bash scripts/start.sh             # start again from existing images (no rebuild)
+```
+
+`restart.sh` / `start.sh` do not rebuild images — after code changes use
+`upgrade.sh` (or `deploy.sh` for a full teardown + redeploy).
+
 ## Troubleshooting
 
 - **Other website broke after deploy**: it shouldn't — our file is additive

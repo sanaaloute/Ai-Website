@@ -357,7 +357,7 @@ The stream emits the following event names (other events may be added for debugg
 |---|---|---|
 | `status` | `{ "data": { "status": "analyzing", "message": "..." } }` | Current graph stage started |
 | `todos_update` | `{ "data": { "todos": [...] } }` | Planner/validator produced a task list |
-| `file_update` | `{ "data": { "path": "...", "status": "created|modified|deleted", "size": 123, "lineCount": 5 } }` | Executor wrote a file to the sandbox; fetch full content via `GET /api/get-sandbox-file` |
+| `file_update` | `{ "data": { "path": "...", "status": "created|modified|deleted", "size": 123, "lineCount": 5 } }` | Executor wrote a file to the sandbox; fetch full content via `GET /api/sandbox-file` |
 | `review` | `{ "data": { "passed": true, "issues": [], "suggestions": [] } }` | Reviewer result |
 | `preview` | `{ "data": { "url": "https://...e2b.dev" } }` | Preview URL after finalize |
 | `error` | `{ "data": { "message": "..." } }` | Fatal or step error |
@@ -2018,24 +2018,6 @@ Returns a PNG screenshot of a URL via Google PageSpeed API.
 
 **Response `404 Not Found`**
 - If screenshot cannot be generated.
-
----
-
-### `POST /api/search`
-
-Legacy disabled endpoint.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | None |
-
-**Response `200 OK`**
-```json
-{
-  "results": [],
-  "message": "URL search is disabled. Use the AI agent instead."
-}
-```
 
 ---
 

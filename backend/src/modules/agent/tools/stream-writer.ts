@@ -36,7 +36,7 @@ export class CallbackStreamWriter implements StreamWriter {
 /**
  * Builds a lightweight file_update event containing only metadata. The full
  * content is left in the sandbox; the frontend fetches it lazily via
- * GET /api/get-sandbox-file. This avoids bloating the SSE stream with full
+ * GET /api/sandbox-file. This avoids bloating the SSE stream with full
  * file contents for every written file.
  */
 export function createFileUpdateEvent(

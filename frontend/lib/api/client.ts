@@ -6,7 +6,7 @@
  */
 
 import { backendApiUrl } from './backendConfig';
-import { safeFetchJson, safeFetchBlob, type SafeFetchResult } from './safeFetch';
+import { safeFetchJson, type SafeFetchResult } from './safeFetch';
 import { withAuthInit } from '@/lib/auth/token';
 
 export const DEFAULT_AI_MODEL = 'qwen-max';
@@ -57,47 +57,6 @@ export interface SandboxStatusResponse {
   active: boolean;
   healthy: boolean;
   sandboxData?: SandboxData | null;
-}
-
-export interface SearchPlan {
-  edit_type: string;
-  reasoning: string;
-  search_terms: string[];
-  regex_patterns: string[];
-  file_types_to_search: string[];
-  expected_matches: number;
-  fallback_search: string;
-}
-
-export interface DesignTokens {
-  theme: string;
-  colors: Record<string, string>;
-  radius: Record<string, unknown>;
-  shadows: Record<string, unknown>;
-  typography: Record<string, unknown>;
-}
-
-export interface ProjectSpec {
-  project_type: string;
-  title: string;
-  tagline: string;
-  target_audience: string;
-  core_features: string[];
-  pages: Array<{ name: string; route: string }>;
-  brand_tone: string;
-  color_preferences: string;
-  constraints: string[];
-}
-
-export interface UiUxBlueprint {
-  pages: Array<{
-    name: string;
-    sections: Array<{ name: string; type: string }>;
-  }>;
-}
-
-export interface FilePlan {
-  files: Array<{ path: string; purpose: string }>;
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -272,13 +231,6 @@ export async function restartPreview(sandboxId: string) {
   return apiPost<{ success: boolean; message: string }>('/restart-preview', { sandboxId }, 'restartPreview');
 }
 
-export async function getSandboxLogs(sandboxId: string) {
-  return apiGet<{ success: boolean; logs: string[]; status: string }>(
-    `/sandbox-logs?sandboxId=${encodeURIComponent(sandboxId)}`,
-    'getSandboxLogs'
-  );
-}
-
 export async function getSandboxSnapshot(projectId: string, sandboxId: string) {
   return apiGet<{
     success: boolean;
@@ -291,13 +243,6 @@ export async function getSandboxSnapshot(projectId: string, sandboxId: string) {
   }>(
     `/sandbox-snapshot?projectId=${encodeURIComponent(projectId)}&sandboxId=${encodeURIComponent(sandboxId)}`,
     'getSandboxSnapshot'
-  );
-}
-
-export async function monitorPreviewLogs(sandboxId: string) {
-  return apiGet<{ success: boolean; hasErrors: boolean; errors: Array<{ type: string; package?: string; message: string; file?: string }> }>(
-    `/monitor-preview-logs?sandboxId=${encodeURIComponent(sandboxId)}`,
-    'monitorPreviewLogs'
   );
 }
 
@@ -400,17 +345,6 @@ export async function chatStream(body: {
   return apiPostStream('/chat', body, signal);
 }
 
-export async function analyzeEditIntent(body: {
-  prompt: string;
-  manifest: {
-    files: Record<string, unknown>;
-    routes: string[];
-    componentTree: Record<string, unknown>;
-  };
-}) {
-  return apiPost<{ success: boolean; search_plan: SearchPlan }>('/analyze-edit-intent', body, 'analyzeEditIntent');
-}
-
 export async function applyAICodeStream(body: {
   response: string;
   is_edit: boolean;
@@ -422,45 +356,6 @@ export async function applyAICodeStream(body: {
   idempotencyKey?: string;
 }) {
   return apiPostStream('/apply-ai-code-stream', { ...body, idempotencyKey: body.idempotencyKey ?? generateIdempotencyKey() });
-}
-
-export async function generateComponent(body: {
-  section: { name: string; description: string };
-  tokens?: Record<string, string>;
-}) {
-  return apiPost<{ code: string }>('/code/component', body, 'generateComponent');
-}
-
-export async function generatePage(body: {
-  page: { name: string; route: string };
-  sections?: Array<{ name: string; type: string }>;
-}) {
-  return apiPost<{ code: string }>('/code/page', body, 'generatePage');
-}
-
-export async function generateDesignTokens(body: {
-  spec: { brand: string; vibe: string };
-}) {
-  return apiPost<DesignTokens>('/design/tokens', body, 'generateDesignTokens');
-}
-
-export async function summarizeSpec(body: {
-  prompt: string;
-}) {
-  return apiPost<ProjectSpec>('/spec/summarize', body, 'summarizeSpec');
-}
-
-export async function generateUiUxBlueprint(body: {
-  spec: Record<string, unknown>;
-}) {
-  return apiPost<UiUxBlueprint>('/spec/ui-ux-blueprint', body, 'generateUiUxBlueprint');
-}
-
-export async function generateFilePlan(body: {
-  spec: Record<string, unknown>;
-  blueprint: Record<string, unknown>;
-}) {
-  return apiPost<FilePlan>('/project/file-plan', body, 'generateFilePlan');
 }
 
 // ─── Project APIs ───────────────────────────────────────────────────────
@@ -1051,63 +946,6 @@ export async function cloneRepo(sandboxId: string, repoUrl: string) {
 
 export async function terminateSandbox(sandboxId: string) {
   return apiPost<{ success: boolean; sandboxKilled: boolean }>('/e2b/terminate', { sandboxId }, 'terminateSandbox');
-}
-
-// ─── User-Supabase Integration APIs ─────────────────────────────────────
-
-export async function connectUserSupabase(sandboxId: string, body: {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
-}) {
-  return apiPost<{ success: boolean; message: string }>(
-    `/integrations/user-supabase/connect?sandboxId=${encodeURIComponent(sandboxId)}`,
-    body,
-    'connectUserSupabase'
-  );
-}
-
-export async function getUserSupabaseStatus(sandboxId: string) {
-  return apiGet<{ connected: boolean; supabaseUrl: string }>(
-    `/integrations/user-supabase/status?sandboxId=${encodeURIComponent(sandboxId)}`,
-    'getUserSupabaseStatus'
-  );
-}
-
-export async function disconnectUserSupabase(sandboxId: string) {
-  return apiPost<{ success: boolean; message: string }>(
-    `/integrations/user-supabase/disconnect?sandboxId=${encodeURIComponent(sandboxId)}`,
-    undefined,
-    'disconnectUserSupabase'
-  );
-}
-
-// ─── Utility APIs ───────────────────────────────────────────────────────
-
-export async function getScreenshot(url: string) {
-  return safeFetchBlob(
-    apiUrl(`/screenshot?url=${encodeURIComponent(url)}`),
-    { method: 'GET' },
-    'getScreenshot',
-    false // no auth required
-  );
-}
-
-export async function search() {
-  return apiPost<{ results: unknown[]; message: string }>('/search', undefined, 'search');
-}
-
-// ─── System APIs ────────────────────────────────────────────────────────
-
-export async function healthCheck() {
-  return safeFetchJson<{ status: string; version: string }>(backendApiUrl('/health'), { method: 'GET' }, 'healthCheck', false);
-}
-
-export async function liveCheck() {
-  return safeFetchJson<{ status: string }>(backendApiUrl('/live'), { method: 'GET' }, 'liveCheck', false);
-}
-
-export async function readyCheck() {
-  return safeFetchJson<{ status: string; redis: boolean }>(backendApiUrl('/ready'), { method: 'GET' }, 'readyCheck', false);
 }
 
 // ─── Raw streaming / blob APIs ──────────────────────────────────────────

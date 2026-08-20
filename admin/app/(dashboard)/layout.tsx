@@ -15,7 +15,7 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const { collapsed } = useSidebarStore();
-  const { isAuthenticated, hydrated, logout } = useAuthStore();
+  const { isAuthenticated, hydrated, logout, setUser } = useAuthStore();
 
   useEffect(() => {
     if (hydrated && !isAuthenticated) {
@@ -32,9 +32,14 @@ export default function DashboardLayout({
     fetchMe()
       .then((admin) => {
         if (cancelled) return;
-        // Optionally sync user data from server
-        // eslint-disable-next-line no-console
-        console.log("[Auth] Token valid, admin:", admin.full_name);
+        // Sync user data (including created_at) from server
+        setUser({
+          id: admin.id,
+          name: admin.full_name,
+          email: admin.email,
+          role: admin.role,
+          createdAt: admin.created_at,
+        });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -49,7 +54,7 @@ export default function DashboardLayout({
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, logout, router]);
+  }, [isAuthenticated, logout, router, setUser]);
 
   // Show loading spinner until auth state is rehydrated from storage
   if (!hydrated) {

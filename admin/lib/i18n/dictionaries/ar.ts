@@ -36,6 +36,8 @@ export const ar: Dictionary = {
     settings: "الإعدادات",
     logout: "تسجيل الخروج",
     logoutSuccess: "تم تسجيل الخروج بنجاح",
+    noActivity: "لا يوجد نشاط حديث",
+    viewAllActivity: "عرض كل النشاط",
   },
   dashboard: {
     title: "نظرة عامة",
@@ -137,6 +139,8 @@ export const ar: Dictionary = {
     subtitle: "تحليلات حول المشاركة واستخدام الميزات وأنماط النشاط.",
     charts: {
       dauWau: "DAU مقابل WAU (آخر 30 يومًا)",
+      dau: "DAU",
+      wau: "WAU",
       featureUsage: "استخدام الميزات",
       heatmap: "خريطة الحرارة للمشاركة (يوم / ساعة)",
     },
@@ -173,6 +177,7 @@ export const ar: Dictionary = {
     },
     sections: {
       personalInfo: "المعلومات الشخصية",
+      security: "الأمان",
     },
     fields: {
       fullName: "الاسم الكامل",
@@ -182,11 +187,24 @@ export const ar: Dictionary = {
       company: "الشركة",
       location: "الموقع",
       bio: "نبذة",
+      currentPassword: "كلمة المرور الحالية",
+      newPassword: "كلمة المرور الجديدة",
+      confirmPassword: "تأكيد كلمة المرور الجديدة",
     },
     saving: "جاري الحفظ...",
     saveChanges: "حفظ التغييرات",
+    memberSince: "عضو منذ {{date}}",
+    changePassword: "تغيير كلمة المرور",
+    changing: "جاري التغيير...",
+    errors: {
+      passwordMismatch: "كلمتا المرور غير متطابقتين.",
+      passwordTooShort: "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
+    },
     toast: {
       updated: "تم تحديث الملف الشخصي",
+      updateFailed: "فشل تحديث الملف الشخصي",
+      passwordChanged: "تم تغيير كلمة المرور بنجاح",
+      passwordChangeFailed: "فشل تغيير كلمة المرور",
     },
   },
   settings: {
@@ -198,6 +216,10 @@ export const ar: Dictionary = {
       security: "الأمان",
     },
     notifications: {
+      activityAlerts: {
+        label: "تنبيهات النشاط",
+        description: "إظهار شارة على جرس الإشعارات عند وجود نشاط إداري جديد.",
+      },
       email: {
         label: "إشعارات البريد الإلكتروني",
         description: "تلقي تنبيهات حول نشاط المستخدمين وأحداث النظام.",

@@ -1866,24 +1866,6 @@ Returns a PNG screenshot of a URL via Google PageSpeed API.
 
 ---
 
-### `POST /api/search`
-
-Legacy disabled endpoint.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | None |
-
-**Response `200 OK`**
-```json
-{
-  "results": [],
-  "message": "URL search is disabled. Use the AI agent instead."
-}
-```
-
----
-
 ## System
 
 ### `GET /health`
