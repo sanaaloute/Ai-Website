@@ -43,6 +43,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: runner-api
       args:
         # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
         NPM_REGISTRY: ${NPM_REGISTRY:-}
@@ -82,15 +83,19 @@ services:
       - openhost
 
   # Background worker: BullMQ agent-job processor + sandbox-renewal cron.
-  # Same image as backend, but skips `prisma migrate deploy` (the backend
-  # service owns migrations) and never binds a port. No container_name so it
-  # scales: `docker compose up -d --scale worker=2`. N replicas share jobs via
+  # Built from the same Dockerfile as the backend but a different target:
+  # runner-worker adds the Chromium headless shell for the agent QA nodes,
+  # which the slim API image (runner-api) deliberately lacks. Skips
+  # `prisma migrate deploy` (the backend service owns migrations) and never
+  # binds a port. No container_name so it scales:
+  # `docker compose up -d --scale worker=2`. N replicas share jobs via
   # the queue; the renewal sweep is singleton-guarded by a Redis lock.
   worker:
-    image: ai-web-builder-backend
+    image: ai-web-builder-worker
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: runner-worker
     command: ["node", "dist/main-worker"]
     env_file:
       - ./.env
@@ -131,15 +136,11 @@ services:
       args:
         # Public build-time variables are baked into the Next.js bundle.
         NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-}
-        NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL: ${NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL:-}
         # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
         NPM_REGISTRY: ${NPM_REGISTRY:-}
     ports:
       # Debug access from the host only; public traffic arrives via host nginx.
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
-    environment:
-      # Runtime-only variables (server components)
-      AI_WEBSITE_API_KEY_SITE_URL: ${AI_WEBSITE_API_KEY_SITE_URL:-}
     depends_on:
       backend:
         condition: service_healthy

@@ -38,7 +38,8 @@ git clone https://github.com/sanaaloute/Ai-Website.git ~/Ai-Website
 cd ~/Ai-Website
 ```
 
-Copy `.env` from the old server (Supabase DB URL, AI provider keys,
+Copy `.env` from the old server (Supabase DB URL, platform AI provider keys —
+`TOKENFREE_API_KEY`/`OPENROUTER_API_KEY`/…, at least one required in production —
 `NEXT_PUBLIC_*` values, ...). The database needs no migration — Supabase is
 external. If the old server has user data in the `agent_store` volume:
 

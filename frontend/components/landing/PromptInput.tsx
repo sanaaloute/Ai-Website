@@ -13,51 +13,15 @@ import {
   pickRandomIdeas,
   type PromptIdea
 } from "@/lib/promptIdeas";
-import { getAiWebsiteApiKey, createAgentSession } from "@/lib/api/client";
+import { createAgentSession } from "@/lib/api/client";
 import { getCurrentUser, type AuthUser } from "@/lib/auth/backendAuth";
 import { useLandingAuthStore } from "@/stores/landingAuthStore";
 
-type ApiKeyCheckResult =
-  | { ok: true; hasApiKey: boolean; keyPreview: string | null }
-  | { ok: false; status?: number; error?: string };
-
-async function checkApiKey(): Promise<ApiKeyCheckResult> {
-  try {
-    const result = await getAiWebsiteApiKey();
-    if (!result.ok) {
-      return { ok: false, status: result.status, error: result.error };
-    }
-    return {
-      ok: true,
-      hasApiKey: result.data.hasApiKey,
-      keyPreview: result.data.keyPreview,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Unknown error",
-    };
-  }
-}
-
-async function preflightAuth(): Promise<{
-  user: AuthUser | null;
-  apiKey: ApiKeyCheckResult;
-}> {
-  const [user, apiKey] = await Promise.all([
-    getCurrentUser().catch((err) => {
-      console.error("[preflightAuth] getCurrentUser failed", err);
-      return null;
-    }),
-    checkApiKey().catch((err) => {
-      console.error("[preflightAuth] checkApiKey failed", err);
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : "Unknown error",
-      } as ApiKeyCheckResult;
-    }),
-  ]);
-  return { user, apiKey };
+async function preflightAuth(): Promise<AuthUser | null> {
+  return getCurrentUser().catch((err) => {
+    console.error("[preflightAuth] getCurrentUser failed", err);
+    return null;
+  });
 }
 
 export default function PromptInput() {
@@ -82,13 +46,7 @@ export default function PromptInput() {
   /* eslint-enable react-hooks/set-state-in-effect */
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const {
-    openLoginDialog,
-    openApiKeyDialog,
-    setApiKeyError,
-    apiKeyDialogOpen,
-    apiKeyHasValue,
-  } = useLandingAuthStore();
+  const { openLoginDialog } = useLandingAuthStore();
 
   const handleIdeaClick = (idea: PromptIdea) => {
     setValue(idea.description);
@@ -100,16 +58,12 @@ export default function PromptInput() {
     setActiveIdeaId(null);
   };
 
-  const pendingAutoSubmitRef = useRef(false);
-  const preflightRef = useRef<Promise<{
-    user: AuthUser | null;
-    apiKey: ApiKeyCheckResult;
-  }> | null>(null);
+  const preflightRef = useRef<Promise<AuthUser | null> | null>(null);
   const generationPrefetchedRef = useRef(false);
 
-  // Preflight auth + API key as soon as the component mounts so that submitting
-  // from the landing page only has to await an already-in-flight (or completed)
-  // request instead of starting two serial round-trips on click.
+  // Preflight auth as soon as the component mounts so that submitting from the
+  // landing page only has to await an already-in-flight (or completed) request
+  // instead of starting a round-trip on click.
   useEffect(() => {
     preflightRef.current = preflightAuth();
   }, []);
@@ -170,23 +124,18 @@ export default function PromptInput() {
     setGenerationNotice(null);
 
     try {
-      // Use the preflight promise if available; otherwise run auth + API-key
-      // checks in parallel. This replaces the previous serial checks and cuts
-      // the blocking time before navigation.
-      let { user, apiKey } = preflightRef.current
+      // Use the preflight promise if available; otherwise run the auth check
+      // now. The preflight runs once at mount and can go stale — e.g. the user
+      // logs in after the landing page has loaded — so whenever the cached
+      // result would block submission, verify it with a fresh round-trip
+      // before opening the login dialog.
+      let user = preflightRef.current
         ? await preflightRef.current
         : await preflightAuth();
 
-      // The preflight runs once at mount and can go stale — e.g. the user
-      // logs in or saves their API key after the landing page has loaded.
-      // Whenever the cached result would block submission, verify it with a
-      // fresh round-trip before opening any dialog, otherwise users with a
-      // saved key would still be told to get one.
-      if (!user || !apiKey.ok || !apiKey.hasApiKey) {
-        const fresh = await preflightAuth();
-        preflightRef.current = Promise.resolve(fresh);
-        user = fresh.user;
-        apiKey = fresh.apiKey;
+      if (!user) {
+        user = await preflightAuth();
+        preflightRef.current = Promise.resolve(user);
       }
 
       if (!user) {
@@ -196,31 +145,6 @@ export default function PromptInput() {
         return;
       }
 
-      if (!apiKey.ok) {
-        if (apiKey.status === 401) {
-          openLoginDialog();
-          setGenerationNotice(t("noticeLoginRequired"));
-          setIsSubmitting(false);
-          return;
-        }
-        setApiKeyError(apiKey.error || t("noticeApiKeyInvalid"));
-        openApiKeyDialog(t("apiKeyDialogDescription"), false);
-        pendingAutoSubmitRef.current = true;
-        setGenerationNotice(t("noticeApiKeyRequired"));
-        setIsSubmitting(false);
-        return;
-      }
-
-      if (!apiKey.hasApiKey) {
-        setApiKeyError(t("noticeApiKeyInvalid"));
-        openApiKeyDialog(t("apiKeyDialogDescription"), false);
-        pendingAutoSubmitRef.current = true;
-        setGenerationNotice(t("noticeApiKeyRequired"));
-        setIsSubmitting(false);
-        return;
-      }
-
-      setApiKeyError(null);
       await doSubmit();
     } catch (err) {
       console.error(err);
@@ -230,20 +154,6 @@ export default function PromptInput() {
       );
     }
   };
-
-  // Auto-retry submission after user saves their API key in the dialog.
-  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
-  useEffect(() => {
-    if (!apiKeyDialogOpen && pendingAutoSubmitRef.current) {
-      pendingAutoSubmitRef.current = false;
-      if (apiKeyHasValue) {
-        void doSubmit();
-      } else {
-        setIsSubmitting(false);
-      }
-    }
-  }, [apiKeyDialogOpen, apiKeyHasValue]);
-  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   return (
     <section

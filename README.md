@@ -16,7 +16,7 @@ ai-website-project/
 
 - **Frontend / Admin**: Next.js 16, React 18 (frontend) / React 19 (admin), TypeScript, Tailwind CSS, shadcn/ui
 - **Backend**: NestJS 11, BullMQ/Redis, Supabase (Postgres + Auth), E2B sandboxes
-- **AI Gateway**: OpenAI-compatible provider via `AI_BASE_URL` / `AI_API_KEY`
+- **AI Gateway**: OpenAI-compatible provider via `TOKENFREE_BASE_URL` / `TOKENFREE_API_KEY`
 - **Deployment**: OpenHost (not Vercel)
 
 ## Quick start

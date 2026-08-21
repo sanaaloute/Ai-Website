@@ -80,13 +80,6 @@ if [[ "$migrate_ok" -ne 1 ]]; then
 MSG
   exit 1
 fi
-
-# One-shot (idempotent): encrypt any legacy plaintext LLM provider keys.
-# Non-fatal: legacy rows remain readable and self-heal on next read.
-log "Encrypting legacy plaintext provider keys (idempotent)..."
-if ! docker compose run --rm --no-deps -T backend node scripts/encrypt-provider-keys.mjs; then
-  log "WARNING: provider-key encryption pass failed; legacy keys still work and are re-encrypted on next read."
-fi
 ok "Migrations applied."
 
 # Optional: OpenHost deployment provider. No-op unless DEPLOY_PROVIDER=openhost

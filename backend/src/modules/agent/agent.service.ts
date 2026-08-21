@@ -2,8 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { E2BService } from '@/lib/e2b.service';
 import { AiGatewayService } from '@/lib/ai-gateway.service';
-import { ProviderKeysService } from '@/modules/profile/provider-keys.service';
-import { AiCredential } from '@/lib/llm-providers';
+import { PlatformCredentialsService } from '@/lib/platform-credentials.service';
 import { AgentState, AgentEvent, MAX_REVIEW_RETRIES } from './state';
 import { PromptContent } from '@/types';
 import { env } from '@/config/env';
@@ -40,7 +39,7 @@ export class AgentService {
   constructor(
     private readonly aiGateway: AiGatewayService,
     private readonly e2b: E2BService,
-    private readonly providerKeys: ProviderKeysService,
+    private readonly platformCredentials: PlatformCredentialsService,
     private readonly promptLoader: PromptLoaderService,
     private readonly modelResolver: ModelResolverService,
     private readonly templateService: TemplateService,
@@ -56,7 +55,8 @@ export class AgentService {
     options: StreamOptions,
     onEvent: (event: AgentEvent) => void | Promise<void>,
   ): AsyncGenerator<AgentEvent> {
-    const aiCredentials = await this.fetchUserCredentials(options.userId);
+    // Platform-owned provider keys (priority order = gateway failover order).
+    const aiCredentials = this.platformCredentials.getCredentials();
 
     // Managed per-project Postgres (DatabaseModule): when the project has a
     // provisioned database, wire DATABASE_URL into the sandbox .env before the
@@ -343,17 +343,6 @@ export class AgentService {
         // this generator drift on as a zombie alongside the retried attempt.
         throw timedOut && reason instanceof Error ? reason : e;
       }
-    }
-  }
-
-  private async fetchUserCredentials(userId: string): Promise<AiCredential[]> {
-    try {
-      return await this.providerKeys.resolveCredentials(userId);
-    } catch (e) {
-      this.logger.warn(
-        `Could not fetch user API credentials: ${e instanceof Error ? e.message : String(e)}`,
-      );
-      return [];
     }
   }
 

@@ -15,10 +15,8 @@ import { useSandboxActions } from '@/hooks/useSandboxActions';
 import { useCloudActions } from '@/hooks/useCloudActions';
 import { usePreviewActions } from '@/hooks/usePreviewActions';
 import { useIntegrations } from '@/hooks/useIntegrations';
-import { useApiKeyActions } from '@/hooks/useApiKeyActions';
 import { useAgentChatMessage } from '@/hooks/useAgentChatMessage';
 import { useApplyGeneratedCode } from '@/hooks/useApplyGeneratedCode';
-import { AI_WEBSITE_API_KEY_SITE_URL } from '@/lib/ai/aiWebsiteApiKey';
 import { mapSandboxFilesToGenerationFiles } from '@/lib/generation/pageUtils';
 import { installPackages as apiInstallPackages, renewSandbox } from '@/lib/api/client';
 import { LAST_SAVED_PROJECT_KEY } from '@/lib/generation/constants';
@@ -120,22 +118,6 @@ export function useGenerationPage() {
       );
     }
   }, [filesSetStructureContent]);
-
-  // ── API Key ──
-  const { ensureAiWebsiteApiKey, saveAiWebsiteApiKey } = useApiKeyActions({
-    apiKeyReady: ui.apiKeyReady,
-    setApiKeyReady: ui.setApiKeyReady,
-    apiKeyError: ui.apiKeyError,
-    setApiKeyError: ui.setApiKeyError,
-    showApiKeyDialog: ui.showApiKeyDialog,
-    setShowApiKeyDialog: ui.setShowApiKeyDialog,
-    apiKeyInput: ui.apiKeyInput,
-    setApiKeyInput: ui.setApiKeyInput,
-    apiKeySaving: ui.apiKeySaving,
-    setApiKeySaving: ui.setApiKeySaving,
-    updateStatus: (s: string) => updateStatus(s, true),
-    log: (msg: string) => log(msg, 'info'),
-  });
 
   // ── Package installation helpers ──
   const installPackages = useCallback(async (packages: string[]) => {
@@ -783,8 +765,6 @@ export function useGenerationPage() {
   // ── Send Chat Message ──
   const { sendChatMessage, abortChatMessage } = useAgentChatMessage({
     aiEnabled: true,
-    ensureAiWebsiteApiKey,
-    aiWebsiteKeySite: AI_WEBSITE_API_KEY_SITE_URL,
     sandboxData: sandbox.sandboxData,
     setSandboxData: sandbox.setSandboxData,
     sandboxDataRef: sandbox.sandboxDataRef,
@@ -804,8 +784,6 @@ export function useGenerationPage() {
     setActiveTab: files.setActiveTab,
     setQuotaErrorText: ui.setQuotaErrorText,
     setShowQuotaDialog: ui.setShowQuotaDialog,
-    setApiKeyError: ui.setApiKeyError,
-    setShowApiKeyDialog: ui.setShowApiKeyDialog,
     forceNextMessageAsEditRef,
     autoPreviewRepairInFlightRef: previewActions.autoPreviewRepairInFlightRef,
     iframeRef: sandbox.iframeRef,
@@ -1083,8 +1061,6 @@ export function useGenerationPage() {
     sendChatMessage,
     abortChatMessage,
     applyGeneratedCode,
-    ensureAiWebsiteApiKey,
-    saveAiWebsiteApiKey,
     isWorkspaceLoading,
     // Cloud restore refs (wired to useSandboxInitialization)
     lastSavedProjectIdRef,

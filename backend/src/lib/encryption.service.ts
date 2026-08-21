@@ -4,6 +4,14 @@ import { env } from '@/config/env';
 
 @Injectable()
 export class EncryptionService {
+  /**
+   * Versioned payload prefix: new ciphertexts are stored as
+   * `enc:v1:<base64(iv|authTag|data)>`. The prefix lets readers distinguish
+   * encrypted values from plaintext at a glance (e.g. admin-managed AI keys)
+   * and leaves room for future key rotation (enc:v2, ...).
+   */
+  static readonly PREFIX = 'enc:v1:';
+
   private readonly logger = new Logger(EncryptionService.name);
   private readonly key: Buffer;
 
@@ -39,12 +47,19 @@ export class EncryptionService {
     const cipher = createCipheriv('aes-256-gcm', this.key, iv);
     const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
     const authTag = cipher.getAuthTag();
-    return Buffer.concat([iv, authTag, encrypted]).toString('base64');
+    return EncryptionService.PREFIX + Buffer.concat([iv, authTag, encrypted]).toString('base64');
   }
 
+  /**
+   * Decrypts both versioned (`enc:v1:...`) and legacy unprefixed payloads —
+   * integration tokens written before the prefix was introduced still decode.
+   */
   decrypt(cipherText: string): string | null {
     try {
-      const data = Buffer.from(cipherText, 'base64');
+      const raw = cipherText.startsWith(EncryptionService.PREFIX)
+        ? cipherText.slice(EncryptionService.PREFIX.length)
+        : cipherText;
+      const data = Buffer.from(raw, 'base64');
       const iv = data.subarray(0, 16);
       const authTag = data.subarray(16, 32);
       const encrypted = data.subarray(32);

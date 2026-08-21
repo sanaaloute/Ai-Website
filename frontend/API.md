@@ -128,73 +128,6 @@ Update profile fields (partial update).
 
 ---
 
-### `GET /api/ai-website-api-key`
-
-Check whether the user has stored a AI-Website AI gateway API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": true,
-  "keyPreview": "sk-1...xYzA"
-}
-```
-
----
-
-### `PUT /api/ai-website-api-key`
-
-Save or update the user's AI-Website API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-| **Content-Type** | `application/json` |
-
-**Request Body**
-```json
-{
-  "api_key": "sk-xxxxxxxxxxxxxxxx"
-}
-```
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": true,
-  "keyPreview": "sk-xx...xxxx",
-  "validated": true,
-  "validationWarning": null
-}
-```
-
----
-
-### `DELETE /api/ai-website-api-key`
-
-Remove the stored API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": false,
-  "keyPreview": null
-}
-```
-
----
-
 ### `GET /api/conversation-state`
 
 Pass-through endpoint for conversation state.
@@ -291,20 +224,7 @@ Request a Supabase Auth password reset email.
 
 ## Agent & AI
 
-Most AI endpoints require a valid `ai_website_api_key` to be stored on the user profile (see `/api/ai-website-api-key`). If missing, they return `402 Payment Required` (mapped as `AiWebsiteApiKeyException`).
-
-Endpoints that require the AI-Website API key:
-
-- `POST /api/chat`
-- `POST /api/analyze-edit-intent`
-- `POST /api/apply-ai-code-stream`
-- `POST /api/code/component`
-- `POST /api/code/page`
-- `POST /api/design/tokens`
-- `POST /api/spec/summarize`
-- `POST /api/spec/ui-ux-blueprint`
-
-`POST /api/project/file-plan` only requires authentication; it uses the gateway-wide AI key so it can be called before the user has supplied their own key.
+AI endpoints use platform-supplied AI provider keys — users never provide their own keys. These endpoints only require authentication; plan-based quotas are enforced separately and return `402 Payment Required` with a `PLAN_LIMIT` payload when exceeded.
 
 > **Note:** Per-user rate limits are documented but not yet enforced.
 
@@ -315,7 +235,6 @@ Run the LangGraph agent and stream progress events.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Rate Limit** | 10/minute |
 | **Content-Type** | `application/json` |
 | **Response Type** | `text/event-stream` (SSE) |
@@ -374,7 +293,6 @@ Simple prompt-to-SSE chat proxy to the AI gateway.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 | **Response Type** | `text/event-stream` (SSE) |
 
@@ -406,7 +324,6 @@ Returns a structured search plan for visual/select edits.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -489,7 +406,6 @@ Generate a standalone React component.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -521,7 +437,6 @@ Generate a complete page component.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -553,7 +468,6 @@ Generate design tokens JSON from a spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -589,7 +503,6 @@ Summarize a free-form prompt into a structured project spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -623,7 +536,6 @@ Produce a page/section blueprint from a spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -657,7 +569,6 @@ Build a deterministic file plan from spec + blueprint.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Not required (uses gateway key) |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -1936,7 +1847,7 @@ Readiness probe. Checks Redis connectivity.
 | `200` | OK | Success |
 | `307` | Temporary Redirect | OAuth flows |
 | `401` | Unauthorized | Missing or invalid JWT/cookie |
-| `402` | Payment Required | Missing `ai_website_api_key` on AI endpoints |
+| `402` | Payment Required | Plan limit reached (`PLAN_LIMIT` payload — e.g., monthly generations/tokens exhausted) |
 | `404` | Not Found | Resource does not exist |
 | `422` | Unprocessable Entity | Validation error (e.g., missing required field) |
 | `429` | Too Many Requests | Rate limit exceeded |

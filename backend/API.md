@@ -131,180 +131,6 @@ Update profile fields (partial update).
 
 ---
 
-### `GET /api/llm-providers`
-
-List the available LLM providers and their models.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "providers": [
-    { "id": "openai", "label": "OpenAI", "keySiteUrl": "https://platform.openai.com/api-keys", "models": ["gpt-5"] }
-  ]
-}
-```
-
----
-
-### `GET /api/provider-keys`
-
-List the user's stored LLM provider API keys (previews only, never full keys).
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "activeProvider": "openai",
-  "keys": [
-    { "provider": "openai", "keyPreview": "sk-...xYzA" }
-  ]
-}
-```
-
----
-
-### `PUT /api/provider-keys/:provider`
-
-Save or update the user's API key for a provider. `provider` must be one of the ids from `GET /api/llm-providers`.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-| **Content-Type** | `application/json` |
-
-**Request Body**
-```json
-{
-  "api_key": "sk-xxxxxxxxxxxxxxxx"
-}
-```
-
-**Response `200 OK`**
-```json
-{
-  "provider": "openai",
-  "ok": true,
-  "keyPreview": "sk-...xYzA",
-  "activeProvider": "openai",
-  "validated": true,
-  "validationWarning": null
-}
-```
-
-The key is validated against the provider before saving; keys that are definitively rejected are not persisted (`400 Bad Request`).
-
----
-
-### `DELETE /api/provider-keys/:provider`
-
-Remove the stored API key for a provider.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "provider": "openai",
-  "activeProvider": "tokenfree"
-}
-```
-
----
-
-### `GET /api/ai-website-api-key`
-
-Check whether the user has stored a AI-Website AI gateway API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": true,
-  "keyPreview": "sk-1...xYzA"
-}
-```
-
----
-
-### `PUT /api/ai-website-api-key`
-
-Save or update the user's AI-Website API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-| **Content-Type** | `application/json` |
-
-**Request Body**
-```json
-{
-  "api_key": "sk-xxxxxxxxxxxxxxxx"
-}
-```
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": true,
-  "keyPreview": "sk-xx...xxxx",
-  "validated": true,
-  "validationWarning": null
-}
-```
-
-The key is validated against the AI gateway before saving. Keys the gateway
-definitively rejects (401/403 on every model) are **not** persisted:
-
-**Response `400 Bad Request`**
-```json
-{
-  "success": false,
-  "error": "Invalid API key. Please check the key and try again."
-}
-```
-
-If validation cannot complete due to a transient gateway problem (5xx,
-timeouts, network), the key is still saved and `validated` is `false` with
-the details in `validationWarning`.
-
----
-
-### `DELETE /api/ai-website-api-key`
-
-Remove the stored API key.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "hasApiKey": false,
-  "keyPreview": null
-}
-```
-
----
-
 ### `GET /api/conversation-state`
 
 Pass-through endpoint for conversation state.
@@ -466,20 +292,7 @@ or
 
 ## Agent & AI
 
-Most AI endpoints require a valid `ai_website_api_key` to be stored on the user profile (see `/api/ai-website-api-key`). If missing, they return `402 Payment Required` (mapped as `AiWebsiteApiKeyException`).
-
-Endpoints that require the AI-Website API key:
-
-- `POST /api/chat`
-- `POST /api/analyze-edit-intent`
-- `POST /api/apply-ai-code-stream`
-- `POST /api/code/component`
-- `POST /api/code/page`
-- `POST /api/design/tokens`
-- `POST /api/spec/summarize`
-- `POST /api/spec/ui-ux-blueprint`
-
-`POST /api/project/file-plan` only requires authentication; it uses the gateway-wide AI key so it can be called before the user has supplied their own key.
+All AI endpoints run on **platform-owned provider keys** managed from the admin dashboard (see `ADMIN_API.md` → AI Provider Config). The backend env (`TOKENFREE_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_CLOUD_API_KEY`, `KIE_AI_API_KEY`; failover order via `AI_PROVIDER_PRIORITY`) remains the bootstrap fallback — DB overrides set in the dashboard take precedence per item. Users never supply their own keys — authentication alone is sufficient.
 
 > **Note:** Per-user rate limits are documented but not yet enforced.
 
@@ -490,7 +303,6 @@ Enqueue a LangGraph agent generation job. Progress events are streamed separatel
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Rate Limit** | 10/minute; a per-user concurrent-generation cap returns `429` when full |
 | **Content-Type** | `application/json` |
 
@@ -669,7 +481,6 @@ Simple prompt-to-SSE chat proxy to the AI gateway.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 | **Response Type** | `text/event-stream` (SSE) |
 
@@ -701,7 +512,6 @@ Returns a structured search plan for visual/select edits.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -784,7 +594,6 @@ Generate a standalone React component.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -816,7 +625,6 @@ Generate a complete page component.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -848,7 +656,6 @@ Generate design tokens JSON from a spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -884,7 +691,6 @@ Summarize a free-form prompt into a structured project spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -918,7 +724,6 @@ Produce a page/section blueprint from a spec.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Required |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -952,7 +757,6 @@ Build a deterministic file plan from spec + blueprint.
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | Required |
-| **AI-Website API Key** | Not required (uses gateway key) |
 | **Content-Type** | `application/json` |
 
 **Request Body**
@@ -1928,6 +1732,12 @@ Durable save: writes snapshot JSON, files table, and zip artifact.
 }
 ```
 
+**Response `402 Payment Required`** — creating a *new* project would exceed the
+plan's limits (`code: 'PLAN_LIMIT'`, `quota: 'projects'`). The message
+distinguishes the two caps: the total live-project limit ("...allows N
+projects in total...") and the monthly creation quota ("Monthly project
+creation limit reached..."). Re-saving an existing project is not limited.
+
 ---
 
 ### `POST /api/projects/open`
@@ -2139,11 +1949,17 @@ Return the caller's current plan, features, limits, and usage.
   "planLabel": "Pro",
   "features": ["deploy", "custom_domain"],
   "limits": {},
-  "usage": { "generations": 3, "sandboxSeconds": 3600, "projects": 2, "tokens": 12345 },
+  "usage": { "generations": 3, "sandboxSeconds": 3600, "projects": 2, "projectsCreatedThisMonth": 1, "tokens": 12345 },
   "tokensUsedThisMonth": 12345,
-  "tokenAllowance": 2000000
+  "tokenAllowance": 2000000,
+  "projectsCreatedThisMonth": 1,
+  "projectsPerMonth": 10
 }
 ```
+
+`projectsPerMonth` is the plan's monthly project-creation quota (`null` = unlimited);
+`tokenAllowance` is the monthly AI token allowance (`null` = unlimited). Both
+caps apply to every user — all AI calls are billed to the platform.
 
 ---
 
@@ -2832,7 +2648,7 @@ Readiness probe. Checks Redis connectivity.
 | `200` | OK | Success |
 | `307` | Temporary Redirect | OAuth flows |
 | `401` | Unauthorized | Missing or invalid JWT/cookie |
-| `402` | Payment Required | Missing `ai_website_api_key` on AI endpoints |
+| `402` | Payment Required | Plan limit reached (`code: 'PLAN_LIMIT'` — generation, token, project, or sandbox quota exhausted) |
 | `404` | Not Found | Resource does not exist |
 | `422` | Unprocessable Entity | Validation error (e.g., missing required field) |
 | `429` | Too Many Requests | Rate limit exceeded |

@@ -54,8 +54,6 @@ function getAgentStepLabel(step: { node: string; kind: 'thinking' | 'code' }): s
 
 export interface AgentChatMessageDeps {
   aiEnabled: boolean;
-  ensureAiWebsiteApiKey: () => Promise<boolean>;
-  aiWebsiteKeySite: string;
   sandboxData: SandboxData | null;
   setSandboxData: (data: SandboxData | null) => void;
   sandboxDataRef: React.RefObject<SandboxData | null>;
@@ -75,8 +73,6 @@ export interface AgentChatMessageDeps {
   setActiveTab: React.Dispatch<React.SetStateAction<'preview' | 'generation'>>;
   setQuotaErrorText: (text: string) => void;
   setShowQuotaDialog: (show: boolean) => void;
-  setApiKeyError: (error: string) => void;
-  setShowApiKeyDialog: (show: boolean) => void;
   forceNextMessageAsEditRef: React.MutableRefObject<boolean>;
   autoPreviewRepairInFlightRef?: React.MutableRefObject<boolean>;
   iframeRef?: React.RefObject<HTMLIFrameElement | null>;
@@ -87,8 +83,6 @@ export interface AgentChatMessageDeps {
 export function useAgentChatMessage(deps: AgentChatMessageDeps) {
   const {
     aiEnabled,
-    ensureAiWebsiteApiKey,
-    aiWebsiteKeySite,
     setSandboxData,
     sandboxDataRef,
     createSandbox,
@@ -101,8 +95,6 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
     setActiveTab,
     setQuotaErrorText,
     setShowQuotaDialog,
-    setApiKeyError,
-    setShowApiKeyDialog,
     forceNextMessageAsEditRef,
     autoPreviewRepairInFlightRef,
     iframeRef,
@@ -198,7 +190,7 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
           if (agentFile) {
             agentFileMap.delete(f.path); // Mark as handled
             return {
-              path: f.path,
+              path: agentFile.path,
               content: agentFile.content,
               type: agentFile.type as 'javascript' | 'css' | 'json' | 'html' | 'text',
               completed: true,
@@ -296,14 +288,6 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
 
       if (!aiEnabled) {
         addChatMessage('AI is disabled. Please enable it first.', 'error');
-        return;
-      }
-      const hasKey = await ensureAiWebsiteApiKey();
-      if (!hasKey) {
-        addChatMessage(
-          `AI-Website API key required. Get one at ${aiWebsiteKeySite} and add it to continue.`,
-          'error'
-        );
         return;
       }
 
@@ -418,10 +402,6 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
           setQuotaErrorText(classification.userMessage);
           setShowQuotaDialog(true);
         }
-        if (classification.showApiKeyDialog) {
-          setApiKeyError(classification.userMessage);
-          setShowApiKeyDialog(true);
-        }
 
         addChatMessage(`Error: ${classification.userMessage || errMsg}`, 'error');
         setGenerationProgress({
@@ -453,8 +433,6 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
     [
       deps.projectId,
       aiEnabled,
-      ensureAiWebsiteApiKey,
-      aiWebsiteKeySite,
       sandboxDataRef,
       createSandbox,
       aiChatInput,
@@ -466,8 +444,6 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
       setActiveTab,
       setQuotaErrorText,
       setShowQuotaDialog,
-      setApiKeyError,
-      setShowApiKeyDialog,
       forceNextMessageAsEditRef,
       autoPreviewRepairInFlightRef,
       maybeSetIframeSrc,

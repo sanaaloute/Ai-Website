@@ -67,13 +67,6 @@ interface WorkspaceUiStoreState {
   activeProjectId: string | null;
   currentSessionProjectId: string | null;
 
-  // API Key dialog
-  showApiKeyDialog: boolean;
-  apiKeyInput: string;
-  apiKeyError: string | null;
-  apiKeySaving: boolean;
-  apiKeyReady: boolean;
-
   // Quota dialog
   showQuotaDialog: boolean;
   quotaErrorText: string | null;
@@ -126,11 +119,6 @@ interface WorkspaceUiStoreState {
   setSelectedCloudProjectId: (value: StateUpdater<string>) => void;
   setActiveProjectId: (value: StateUpdater<string | null>) => void;
   setCurrentSessionProjectId: (value: StateUpdater<string | null>) => void;
-  setShowApiKeyDialog: (value: StateUpdater<boolean>) => void;
-  setApiKeyInput: (value: StateUpdater<string>) => void;
-  setApiKeyError: (value: StateUpdater<string | null>) => void;
-  setApiKeySaving: (value: StateUpdater<boolean>) => void;
-  setApiKeyReady: (value: StateUpdater<boolean>) => void;
   setShowQuotaDialog: (value: StateUpdater<boolean>) => void;
   setQuotaErrorText: (value: StateUpdater<string | null>) => void;
   setDatabaseDialogOpen: (value: StateUpdater<boolean>) => void;
@@ -177,11 +165,6 @@ function createInitialState() {
     selectedCloudProjectId: readSessionProjectId() || '',
     activeProjectId: null as string | null,
     currentSessionProjectId: readSessionProjectId(),
-    showApiKeyDialog: false,
-    apiKeyInput: '',
-    apiKeyError: null as string | null,
-    apiKeySaving: false,
-    apiKeyReady: false,
     showQuotaDialog: false,
     quotaErrorText: null as string | null,
     databaseDialogOpen: false,
@@ -225,11 +208,6 @@ export const useWorkspaceUiStore = create<WorkspaceUiStoreState>((set) => ({
   setSelectedCloudProjectId: (value) => set((s) => ({ selectedCloudProjectId: resolveUpdater(s.selectedCloudProjectId, value) })),
   setActiveProjectId: (value) => set((s) => ({ activeProjectId: resolveUpdater(s.activeProjectId, value) })),
   setCurrentSessionProjectId: (value) => set((s) => ({ currentSessionProjectId: resolveUpdater(s.currentSessionProjectId, value) })),
-  setShowApiKeyDialog: (value) => set((s) => ({ showApiKeyDialog: resolveUpdater(s.showApiKeyDialog, value) })),
-  setApiKeyInput: (value) => set((s) => ({ apiKeyInput: resolveUpdater(s.apiKeyInput, value) })),
-  setApiKeyError: (value) => set((s) => ({ apiKeyError: resolveUpdater(s.apiKeyError, value) })),
-  setApiKeySaving: (value) => set((s) => ({ apiKeySaving: resolveUpdater(s.apiKeySaving, value) })),
-  setApiKeyReady: (value) => set((s) => ({ apiKeyReady: resolveUpdater(s.apiKeyReady, value) })),
   setShowQuotaDialog: (value) => set((s) => ({ showQuotaDialog: resolveUpdater(s.showQuotaDialog, value) })),
   setQuotaErrorText: (value) => set((s) => ({ quotaErrorText: resolveUpdater(s.quotaErrorText, value) })),
   setDatabaseDialogOpen: (value) => set((s) => ({ databaseDialogOpen: resolveUpdater(s.databaseDialogOpen, value) })),

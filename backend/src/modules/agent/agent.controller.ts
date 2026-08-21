@@ -15,13 +15,11 @@ import {
 import { randomUUID } from 'crypto';
 import { Response } from 'express';
 import { AuthGuard } from '@/common/guards/auth.guard';
-import { ApiKeyGuard } from '@/common/guards/api-key.guard';
 import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User, PromptContent, PromptPart, TextPromptPart, ImagePromptPart } from '@/types';
 import { AiGatewayService } from '@/lib/ai-gateway.service';
 import { E2BService, FORBIDDEN_PATH_PREFIXES } from '@/lib/e2b.service';
-import { ProviderKeysService } from '@/modules/profile/provider-keys.service';
-import { AiCredential } from '@/lib/llm-providers';
+import { PlatformCredentialsService } from '@/lib/platform-credentials.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
 import { AgentService } from './agent.service';
 import { AgentEvent } from './state';
@@ -72,7 +70,7 @@ export class AgentController {
   constructor(
     private readonly ai: AiGatewayService,
     private readonly e2b: E2BService,
-    private readonly providerKeys: ProviderKeysService,
+    private readonly platformCredentials: PlatformCredentialsService,
     private readonly entitlements: EntitlementsService,
     private readonly agentService: AgentService,
     private readonly modelResolver: ModelResolverService,
@@ -135,7 +133,7 @@ export class AgentController {
   }
 
   @Post('agent-stream')
-  @UseGuards(AuthGuard, ApiKeyGuard, AgentStreamRateLimitGuard, SandboxOwnershipGuard)
+  @UseGuards(AuthGuard, AgentStreamRateLimitGuard, SandboxOwnershipGuard)
   async agentStream(
     @CurrentUser() user: User,
     @Body() body: AgentStreamDto,
@@ -324,9 +322,9 @@ export class AgentController {
   }
 
   @Post('chat')
-  @UseGuards(AuthGuard, ApiKeyGuard)
+  @UseGuards(AuthGuard)
   async chat(
-    @CurrentUser() user: User,
+    @CurrentUser() _user: User,
     @Body() body: ChatDto,
     @Res({ passthrough: false }) res: Response,
   ) {
@@ -336,7 +334,7 @@ export class AgentController {
     });
 
     try {
-      const aiCredentials = await this.fetchUserCredentials(user.id);
+      const aiCredentials = this.platformCredentials.getCredentials();
       const stream = await this.ai.chat(body.prompt, this.modelResolver.resolveSequence('chat'), aiCredentials);
       for await (const chunk of stream) {
         sseWrite(res, chunk);
@@ -480,51 +478,51 @@ export class AgentController {
   }
 
   @Post('code/component')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async codeComponent(@CurrentUser() user: User, @Body() body: CodeComponentDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async codeComponent(@CurrentUser() _user: User, @Body() body: CodeComponentDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.generateComponent(body.section, body.tokens, this.modelResolver.resolveSequence('code_component'), aiCredentials);
   }
 
   @Post('code/page')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async codePage(@CurrentUser() user: User, @Body() body: CodePageDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async codePage(@CurrentUser() _user: User, @Body() body: CodePageDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.generatePage(body.page, body.sections ?? [], this.modelResolver.resolveSequence('code_page'), aiCredentials);
   }
 
   @Post('design/tokens')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async designTokens(@CurrentUser() user: User, @Body() body: DesignTokensDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async designTokens(@CurrentUser() _user: User, @Body() body: DesignTokensDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.designTokens(body.spec, this.modelResolver.resolveSequence('design_tokens'), aiCredentials);
   }
 
   @Post('spec/summarize')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async specSummarize(@CurrentUser() user: User, @Body() body: SummarizeSpecDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async specSummarize(@CurrentUser() _user: User, @Body() body: SummarizeSpecDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.summarizeSpec(body.prompt, this.modelResolver.resolveSequence('spec_summarize'), aiCredentials);
   }
 
   @Post('spec/ui-ux-blueprint')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async uiUxBlueprint(@CurrentUser() user: User, @Body() body: UiUxBlueprintDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async uiUxBlueprint(@CurrentUser() _user: User, @Body() body: UiUxBlueprintDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.uiUxBlueprint(body.spec, this.modelResolver.resolveSequence('spec_ui_ux_blueprint'), aiCredentials);
   }
 
   @Post('project/file-plan')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async filePlan(@CurrentUser() user: User, @Body() body: FilePlanDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async filePlan(@CurrentUser() _user: User, @Body() body: FilePlanDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     return this.ai.filePlan(body.spec, body.blueprint, this.modelResolver.resolveSequence('file_plan'), aiCredentials);
   }
 
   @Post('analyze-edit-intent')
-  @UseGuards(AuthGuard, ApiKeyGuard)
-  async analyzeEditIntent(@CurrentUser() user: User, @Body() body: AnalyzeEditIntentDto) {
-    const aiCredentials = await this.fetchUserCredentials(user.id);
+  @UseGuards(AuthGuard)
+  async analyzeEditIntent(@CurrentUser() _user: User, @Body() body: AnalyzeEditIntentDto) {
+    const aiCredentials = this.platformCredentials.getCredentials();
     const searchPlan = await this.ai.analyzeEditIntent(
       body.prompt,
       body.manifest,
@@ -532,15 +530,6 @@ export class AgentController {
       aiCredentials,
     );
     return { success: true, search_plan: searchPlan };
-  }
-
-  private async fetchUserCredentials(userId: string): Promise<AiCredential[]> {
-    try {
-      return await this.providerKeys.resolveCredentials(userId);
-    } catch (e) {
-      this.logger.warn(`Could not fetch user API credentials: ${e instanceof Error ? e.message : String(e)}`);
-      return [];
-    }
   }
 
   private parseFiles(response: string): Array<{ path: string; content: string }> {

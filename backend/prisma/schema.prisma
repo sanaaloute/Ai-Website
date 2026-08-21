@@ -15,8 +15,6 @@ model users {
   avatar_url          String?               @db.VarChar
   subscribed          Boolean?              @default(false)
   subscription_type   String?               @db.VarChar
-  aiWebsiteApiKey     String?               @map("ai_website_api_key") @db.VarChar
-  activeProvider      String?               @map("active_provider") @db.VarChar
   created_at          DateTime              @default(now()) @db.Timestamp(6)
   updated_at          DateTime              @default(now()) @updatedAt @db.Timestamp(6)
   status              String                @default("Active") @db.VarChar
@@ -38,7 +36,6 @@ model users {
   user_events         user_events[]
   user_sessions       user_sessions[]
   user_integrations   user_integrations[]
-  user_provider_keys  user_provider_keys[]
   user_usage          user_usage[]
 
   @@index([email], map: "ix_users_email")
@@ -62,26 +59,13 @@ model user_integrations {
   @@map("user_integrations")
 }
 
-model user_provider_keys {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String   @db.Uuid
-  provider   String   @db.VarChar
-  api_key    String   @db.VarChar
-  created_at DateTime @default(now()) @db.Timestamp(6)
-  updated_at DateTime @default(now()) @updatedAt @db.Timestamp(6)
-  user       users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-
-  @@unique([user_id, provider], map: "ix_user_provider_keys_user_id_provider")
-  @@index([user_id], map: "ix_user_provider_keys_user_id")
-  @@map("user_provider_keys")
-}
-
 model user_usage {
-  user_id         String @db.Uuid
-  period          String @db.Char(7)
-  generations     Int    @default(0)
-  sandbox_seconds BigInt @default(0)
-  user            users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user_id          String @db.Uuid
+  period           String @db.Char(7)
+  generations      Int    @default(0)
+  sandbox_seconds  BigInt @default(0)
+  projects_created Int    @default(0)
+  user             users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@id([user_id, period])
   @@map("user_usage")
@@ -397,4 +381,24 @@ model user_events {
   @@index([user_id], map: "ix_user_events_user_id")
   @@index([created_at], map: "ix_user_events_created_at")
   @@map("user_events")
+}
+
+model platform_ai_provider_configs {
+  provider    String   @id @db.VarChar
+  api_key_enc String?
+  priority    Int?
+  models      Json?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("platform_ai_provider_configs")
+}
+
+model platform_ai_role_models {
+  role       String   @id @db.VarChar
+  models     Json
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("platform_ai_role_models")
 }

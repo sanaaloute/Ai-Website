@@ -2,7 +2,7 @@ import { ProviderBreakerService } from './provider-breaker.service';
 import { RedisService } from '@/lib/redis.service';
 import { ProviderId } from '@/lib/llm-providers';
 
-const PROVIDER: ProviderId = 'openai';
+const PROVIDER: ProviderId = 'openrouter';
 const KEY = `llm:breaker:${PROVIDER}`;
 
 /** In-memory ioredis stand-in covering the hash commands the breaker uses. */

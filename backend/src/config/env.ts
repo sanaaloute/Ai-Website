@@ -30,8 +30,17 @@ export interface Env {
   siteUrl: string;
   aiWebsiteApiKeySiteUrl: string;
 
-  aiBaseUrl: string;
-  aiApiKey: string;
+  /**
+   * Platform-owned provider keys. Individually optional; in production at
+   * least one key across all providers must be set — enforced at boot.
+   * Users never supply their own keys (BYOK removed).
+   */
+  tokenfreeApiKey?: string;
+  openrouterApiKey?: string;
+  ollamaCloudApiKey?: string;
+  kieAiApiKey?: string;
+  /** Comma-separated provider failover order (see PlatformCredentialsService). */
+  aiProviderPriority: string;
   aiDefaultModel: string;
   /** Models the agent runtime may use (comma-separated in AI_ALLOWED_MODELS). */
   aiAllowedModels: string[];
@@ -167,13 +176,19 @@ export function buildEnv(): Env {
 
   if (nodeEnv === 'production') {
     if (!tokenEncryptionKey) {
-      throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (integration tokens / provider keys are encrypted with it)');
+      throw new Error('TOKEN_ENCRYPTION_KEY must be set in production (integration tokens are encrypted with it)');
     }
     if (!getEnv('ADMIN_JWT_SECRET') || adminJwtSecret === 'change-me-in-production') {
       throw new Error('ADMIN_JWT_SECRET must be set to a strong secret in production (the default is not safe)');
     }
     if (!getEnv('DATABASE_URL')) {
       throw new Error('DATABASE_URL must be set in production');
+    }
+    // All AI calls run on platform-owned provider keys (BYOK removed): refuse
+    // to boot a production instance that cannot make a single AI call.
+    const platformKeyVars = ['TOKENFREE_API_KEY', 'OPENROUTER_API_KEY', 'OLLAMA_CLOUD_API_KEY', 'KIE_AI_API_KEY'];
+    if (!platformKeyVars.some((name) => getEnv(name))) {
+      throw new Error(`At least one platform AI provider key must be set in production (accepted: ${platformKeyVars.join(', ')})`);
     }
   }
 
@@ -215,8 +230,11 @@ export function buildEnv(): Env {
     siteUrl: getEnv('SITE_URL', ['APP_URL', 'NEXT_PUBLIC_APP_URL']) ?? 'http://localhost:3000',
     aiWebsiteApiKeySiteUrl: getEnv('AI_WEBSITE_API_KEY_SITE_URL', ['NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL']) ?? 'https://www.tokenfree.com',
 
-    aiBaseUrl: getEnv('AI_BASE_URL') ?? 'https://www.tokenfree.com/v1',
-    aiApiKey: getEnv('AI_API_KEY', ['NEW_API_KEY']) ?? '',
+    tokenfreeApiKey: getEnv('TOKENFREE_API_KEY'),
+    openrouterApiKey: getEnv('OPENROUTER_API_KEY'),
+    ollamaCloudApiKey: getEnv('OLLAMA_CLOUD_API_KEY'),
+    kieAiApiKey: getEnv('KIE_AI_API_KEY'),
+    aiProviderPriority: getEnv('AI_PROVIDER_PRIORITY') ?? 'tokenfree,openrouter,ollama_cloud,kie_ai',
     aiDefaultModel: getEnv('AI_DEFAULT_MODEL') ?? 'qwen-max',
     aiAllowedModels: (getEnv('AI_ALLOWED_MODELS') ?? 'kimi-k2.5,qwen-max')
       .split(',')

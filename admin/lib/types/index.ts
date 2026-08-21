@@ -232,3 +232,64 @@ export interface SandboxInventory {
   healthy: number;
   items: SandboxInventoryItem[];
 }
+
+// ─── AI Providers ───────────────────────────────────────────────────
+
+export type AiProviderId = "tokenfree" | "openrouter" | "ollama_cloud" | "kie_ai";
+
+export type AiKeySource = "db" | "env";
+
+export interface AiProviderConfig {
+  id: AiProviderId;
+  label: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keyPreview: string | null;
+  keySource: AiKeySource | null;
+  priority: number;
+  models: string[];
+  defaultModels: string[];
+}
+
+export interface AiProvidersResponse {
+  success: boolean;
+  providers: AiProviderConfig[];
+}
+
+export interface AiProviderKeyResponse {
+  success: boolean;
+  keyPreview: string;
+  keySource: "db";
+  validated: boolean;
+  validationWarning?: string;
+}
+
+export interface AiProviderPriorityResponse {
+  success: boolean;
+  order: string[];
+}
+
+export interface AiProviderModelsResponse {
+  success: boolean;
+  models: string[];
+}
+
+export type AiTaskRole = "reasoning" | "code" | "review" | "fast";
+
+export interface AiRoleModels {
+  reasoning: string[];
+  code: string[];
+  review: string[];
+  fast: string[];
+}
+
+export interface AiRoleModelsResponse {
+  success: boolean;
+  roles: AiRoleModels;
+  sources: Partial<Record<AiTaskRole, "db" | "default">>;
+}
+
+export interface AiRoleModelsSaveResponse {
+  success: boolean;
+  models: string[];
+}

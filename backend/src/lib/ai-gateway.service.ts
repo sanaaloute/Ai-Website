@@ -8,6 +8,7 @@ import { AiCredential, AiKeyInput, ProviderId, getProvider } from '@/lib/llm-pro
 import { CancelledError, isCancellation, throwIfCancelled } from '@/lib/cancellation';
 import { RedisService } from '@/lib/redis.service';
 import { ProviderBreakerService } from '@/lib/provider-breaker.service';
+import { AiPlatformConfigService } from '@/lib/ai-platform-config.service';
 
 /**
  * Per-job token-usage accumulation scope. The agent processor wraps each job's
@@ -125,6 +126,7 @@ export class AiGatewayService {
   constructor(
     private readonly redis: RedisService,
     private readonly breaker: ProviderBreakerService,
+    private readonly aiConfig: AiPlatformConfigService,
   ) {}
 
   private sleep(ms: number): Promise<void> {
@@ -153,23 +155,25 @@ export class AiGatewayService {
     const scope = llmUsageScope.getStore();
     const scopeKey = scope?.threadId ?? scope?.jobId;
     if (scope && scopeKey) {
-      scope.pending.push(this.accumulateUsage(scopeKey, usage));
+      scope.pending.push(this.accumulateUsage(scopeKey, usage, `${candidate.provider}/${model}`));
     }
   }
 
   /**
    * Best-effort accumulation of one call's token counts into the per-job Redis
-   * hash. The processor drains `scope.pending` and flushes the totals into the
-   * project_generations row when the job reaches a terminal state. Failures
-   * here must never break generation — usage accounting is observability only.
+   * hash. The processor drains `scope.pending` and flushes the totals (plus the
+   * per-model call counters, which become `project_generations.models_used`)
+   * when the job reaches a terminal state. Failures here must never break
+   * generation — usage accounting is observability only.
    */
-  private async accumulateUsage(scopeKey: string, usage: TokenUsage): Promise<void> {
+  private async accumulateUsage(scopeKey: string, usage: TokenUsage, modelTag?: string): Promise<void> {
     try {
       const key = LLM_USAGE_KEY(scopeKey);
       const pipeline = this.redis.getClient().pipeline();
       if (usage.prompt_tokens) pipeline.hincrby(key, 'prompt', usage.prompt_tokens);
       if (usage.completion_tokens) pipeline.hincrby(key, 'completion', usage.completion_tokens);
       if (usage.total_tokens) pipeline.hincrby(key, 'total', usage.total_tokens);
+      if (modelTag) pipeline.hincrby(key, `model:${modelTag}`, 1);
       pipeline.expire(key, LLM_USAGE_TTL_SECONDS);
       await pipeline.exec();
     } catch (e) {
@@ -242,9 +246,11 @@ export class AiGatewayService {
    * fallback. A plain string key (or no key) targets the legacy TokenFree
    * gateway, preserving the previous behavior.
    *
-   * The caller's model list is intersected with each provider's approved
-   * models; when nothing matches (e.g. TokenFree model names sent to an
-   * OpenAI candidate), the provider's own default models are used.
+   * The caller's model list is intersected with each provider's effective
+   * models (admin override when set, else registry default — see
+   * AiPlatformConfigService); when nothing matches (e.g. TokenFree model
+   * names sent to an OpenAI candidate), the provider's own effective models
+   * are used.
    */
   private normalizeCandidates(model: string | string[], apiKey?: AiKeyInput): AiCandidate[] {
     const models = Array.isArray(model) ? model : [model];
@@ -259,13 +265,14 @@ export class AiGatewayService {
 
     return creds.map((cred) => {
       const provider = getProvider(cred.provider);
-      const intersection = models.filter((m) => provider.models.includes(m));
+      const providerModels = this.aiConfig.getProviderModels(cred.provider);
+      const intersection = models.filter((m) => providerModels.includes(m));
       return {
         provider: cred.provider,
         apiKey: cred.apiKey,
         baseUrl: provider.baseUrl,
         extraHeaders: provider.extraHeaders,
-        models: intersection.length > 0 ? intersection : provider.models,
+        models: intersection.length > 0 ? intersection : providerModels,
       };
     });
   }
@@ -291,6 +298,10 @@ export class AiGatewayService {
     model: string | string[],
     apiKey?: AiKeyInput,
   ): AsyncGenerator<Record<string, unknown>> {
+    // Make sure the admin-config snapshot has been loaded at least once so DB
+    // overrides apply from the very first request (fail-open: resolves even
+    // when the DB is unreachable; at most one reload per snapshot TTL).
+    await this.aiConfig.ensureReady();
     const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
@@ -395,6 +406,10 @@ export class AiGatewayService {
     model: string | string[],
     apiKey?: AiKeyInput,
   ): Promise<string> {
+    // Make sure the admin-config snapshot has been loaded at least once so DB
+    // overrides apply from the very first request (fail-open: resolves even
+    // when the DB is unreachable; at most one reload per snapshot TTL).
+    await this.aiConfig.ensureReady();
     const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
@@ -459,6 +474,10 @@ export class AiGatewayService {
     signal?: AbortSignal,
     opts?: GenerationOptions,
   ): Promise<string> {
+    // Make sure the admin-config snapshot has been loaded at least once so DB
+    // overrides apply from the very first request (fail-open: resolves even
+    // when the DB is unreachable; at most one reload per snapshot TTL).
+    await this.aiConfig.ensureReady();
     const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
@@ -585,6 +604,10 @@ export class AiGatewayService {
     signal?: AbortSignal,
     opts?: GenerationOptions,
   ): Promise<{ content: string | null; toolCalls: ToolCall[]; toolResults: ToolExecutionResult[] }> {
+    // Make sure the admin-config snapshot has been loaded at least once so DB
+    // overrides apply from the very first request (fail-open: resolves even
+    // when the DB is unreachable; at most one reload per snapshot TTL).
+    await this.aiConfig.ensureReady();
     const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
@@ -836,6 +859,10 @@ export class AiGatewayService {
     model: string | string[],
     apiKey?: AiKeyInput,
   ): Promise<{ content: string | null; toolCalls: ToolCall[] }> {
+    // Make sure the admin-config snapshot has been loaded at least once so DB
+    // overrides apply from the very first request (fail-open: resolves even
+    // when the DB is unreachable; at most one reload per snapshot TTL).
+    await this.aiConfig.ensureReady();
     const candidates = await this.skipOpenProviders(this.normalizeCandidates(model, apiKey));
 
     const errors: string[] = [];
@@ -897,26 +924,6 @@ export class AiGatewayService {
 
     this.logger.error(`All chatCompletionsWithTools models failed: ${errors.join('; ')}`);
     throw new Error(`All models failed: ${errors.join('; ')}`);
-  }
-
-  async proxyChatCompletions(body: Record<string, unknown>, apiKey: string): Promise<Response> {
-    const e = env();
-    const url = `${e.aiBaseUrl}/chat/completions`;
-    try {
-      return await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-
-        },
-        signal: this.createAbortSignal(AiGatewayService.NON_STREAMING_LLM_TIMEOUT_MS),
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      this.logger.error(`proxyChatCompletions error: ${err instanceof Error ? err.message : String(err)}`);
-      return new Response(JSON.stringify({ error: 'AI gateway unavailable' }), { status: 503 });
-    }
   }
 
   async validateApiKey(apiKey: string, providerId: ProviderId = 'tokenfree'): Promise<{ valid: boolean; warning: string | null; authFailure: boolean }> {

@@ -11,11 +11,10 @@ import {
 } from "@/components/builder/GenerationDialogs";
 import { VercelDeployDialog } from "@/components/builder/VercelDeployDialog";
 import type { ConversationContext } from "@/hooks/useWorkspaceChat";
-import { AI_WEBSITE_API_KEY_SITE_URL } from "@/lib/ai/aiWebsiteApiKey";
 import { useCloudProjectsStore } from "@/stores/cloudProjectsStore";
 import { useWorkspaceUiStore, type VercelDeployCard } from "@/stores/workspaceUiStore";
 
-const AI_WEBSITE_KEY_SITE = AI_WEBSITE_API_KEY_SITE_URL;
+const AI_WEBSITE_KEY_SITE = "https://www.tokenfree.com";
 
 /* ── Draggable Vercel deploy status card ─────────────────────────────── */
 
@@ -177,7 +176,6 @@ export interface GenerationDialogOverlaysProps {
     currentProject?: string;
     siteTitle?: string;
   };
-  saveAiWebsiteApiKey: () => Promise<void>;
   saveDatabaseConnection: (v: DatabaseConnectionValue) => void;
   executeGithubPush: (repoName: string) => Promise<void>;
   executeVercelDeploy: (customDomain: string) => Promise<void>;
@@ -190,7 +188,6 @@ export interface GenerationDialogOverlaysProps {
 
 function GenerationDialogOverlays({
   conversationContext,
-  saveAiWebsiteApiKey,
   saveDatabaseConnection,
   executeGithubPush,
   executeVercelDeploy,
@@ -200,12 +197,6 @@ function GenerationDialogOverlays({
   suggestProjectName,
   submitProjectRename,
 }: GenerationDialogOverlaysProps) {
-  const showApiKeyDialog = useWorkspaceUiStore((s) => s.showApiKeyDialog);
-  const setShowApiKeyDialog = useWorkspaceUiStore((s) => s.setShowApiKeyDialog);
-  const apiKeyInput = useWorkspaceUiStore((s) => s.apiKeyInput);
-  const setApiKeyInput = useWorkspaceUiStore((s) => s.setApiKeyInput);
-  const apiKeyError = useWorkspaceUiStore((s) => s.apiKeyError);
-  const apiKeySaving = useWorkspaceUiStore((s) => s.apiKeySaving);
   const showQuotaDialog = useWorkspaceUiStore((s) => s.showQuotaDialog);
   const setShowQuotaDialog = useWorkspaceUiStore((s) => s.setShowQuotaDialog);
   const quotaErrorText = useWorkspaceUiStore((s) => s.quotaErrorText);
@@ -250,67 +241,6 @@ function GenerationDialogOverlays({
   const t = useTranslations("generation");
   return (
     <>
-      {showApiKeyDialog && (
-        <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-md">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-zinc-950/95 p-5 shadow-2xl">
-            <h3 className="text-lg font-semibold text-white">
-              {t("dialogs.apiKeyRequiredTitle")}
-            </h3>
-            <p className="mt-2 text-sm text-zinc-300">
-              {t("dialogs.apiKeyRequiredDescription")}
-            </p>
-            <div className="mt-4">
-              <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-400">
-                {t("dialogs.apiKeyLabel")}
-              </label>
-              <input
-                type="password"
-                value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-zinc-900 px-3 py-2 text-sm text-white outline-none transition focus:border-glow-cyan/60"
-                placeholder={t("dialogs.apiKeyPlaceholder")}
-                autoFocus
-              />
-              {apiKeyError && (
-                <p className="mt-2 text-xs text-red-300">
-                  {apiKeyError}
-                </p>
-              )}
-            </div>
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-              <a
-                href={AI_WEBSITE_KEY_SITE}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center rounded-lg border border-glow-cyan/50 bg-glow-cyan/10 px-3 py-2 text-xs font-semibold text-glow-cyan transition hover:bg-glow-cyan/20"
-              >
-                {t("dialogs.getApiKey")}
-              </a>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowApiKeyDialog(false)}
-                  disabled={apiKeySaving}
-                  className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/5 disabled:opacity-60"
-                >
-                  {t("dialogs.close")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void saveAiWebsiteApiKey()}
-                  disabled={
-                    apiKeySaving || !apiKeyInput.trim()
-                  }
-                  className="rounded-lg bg-gradient-to-r from-primary via-primary-soft to-primary-accent px-3 py-2 text-xs font-semibold text-white shadow-soft-glow transition disabled:opacity-60"
-                >
-                  {apiKeySaving ? t("dialogs.validating") : t("dialogs.saveKey")}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {showQuotaDialog && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-md">
           <div className="w-full max-w-lg rounded-2xl border border-red-400/35 bg-zinc-950/95 p-5 shadow-2xl">

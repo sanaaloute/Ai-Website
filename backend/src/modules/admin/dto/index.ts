@@ -10,3 +10,4 @@ export * from './cancel-subscription.dto';
 export * from './user-list-query.dto';
 export * from './subscription-list-query.dto';
 export * from './activity-query.dto';
+export * from './admin-ai-config.dto';

@@ -88,7 +88,6 @@ export function isInsufficientQuotaByCode(statusCode?: number, code?: string): b
 type GatewayErrorType =
   | 'quota'
   | 'rate_limit'
-  | 'invalid_api_key'
   | 'model_not_found'
   | 'context_length_exceeded'
   | 'unknown';
@@ -97,7 +96,6 @@ interface GatewayErrorClassification {
   type: GatewayErrorType;
   userMessage: string;
   showQuotaDialog: boolean;
-  showApiKeyDialog: boolean;
 }
 
 export function classifyGatewayError(
@@ -114,7 +112,6 @@ export function classifyGatewayError(
       type: 'quota',
       userMessage: message || 'Your API account does not have enough credits. Please recharge and try again.',
       showQuotaDialog: true,
-      showApiKeyDialog: false,
     };
   }
   if (
@@ -128,7 +125,6 @@ export function classifyGatewayError(
       type: 'quota',
       userMessage: message || 'Your API account does not have enough credits. Please recharge and try again.',
       showQuotaDialog: true,
-      showApiKeyDialog: false,
     };
   }
 
@@ -138,25 +134,6 @@ export function classifyGatewayError(
       type: 'rate_limit',
       userMessage: 'Rate limit reached. Please wait a moment and try again.',
       showQuotaDialog: false,
-      showApiKeyDialog: false,
-    };
-  }
-
-  // Invalid API key. The upstream gateway (new-api) reports a rejected key as
-  // "Invalid token" with HTTP 401, so match those spellings too — otherwise
-  // users just see a generic error instead of being asked to fix their key.
-  if (
-    c === 'invalid_api_key' ||
-    m.includes('invalid api key') ||
-    m.includes('incorrect api key') ||
-    m.includes('invalid token') ||
-    m.includes('http 401')
-  ) {
-    return {
-      type: 'invalid_api_key',
-      userMessage: 'Invalid API key. Please check your API key and try again.',
-      showQuotaDialog: false,
-      showApiKeyDialog: true,
     };
   }
 
@@ -170,7 +147,6 @@ export function classifyGatewayError(
       type: 'model_not_found',
       userMessage: 'The requested AI model is not available right now. Please try a different model or try again later.',
       showQuotaDialog: false,
-      showApiKeyDialog: false,
     };
   }
 
@@ -184,7 +160,6 @@ export function classifyGatewayError(
       type: 'context_length_exceeded',
       userMessage: 'Your message is too long for this model. Please try a shorter prompt.',
       showQuotaDialog: false,
-      showApiKeyDialog: false,
     };
   }
 
@@ -192,7 +167,6 @@ export function classifyGatewayError(
     type: 'unknown',
     userMessage: message || 'An error occurred. Please try again.',
     showQuotaDialog: false,
-    showApiKeyDialog: false,
   };
 }
 

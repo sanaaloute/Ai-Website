@@ -16,6 +16,7 @@ import {
   Settings,
   Activity,
   Layers,
+  Cpu,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSidebarStore } from "@/store/ui-store";
@@ -33,6 +34,7 @@ export function Sidebar() {
     { label: t("sidebar.behavior"), href: "/behavior", icon: BarChart3 },
     { label: t("sidebar.generations"), href: "/generations", icon: Activity },
     { label: t("sidebar.queue"), href: "/queue", icon: Layers },
+    { label: t("sidebar.aiProviders"), href: "/ai-providers", icon: Cpu },
     { label: t("sidebar.logs"), href: "/logs", icon: ScrollText },
   ];
 

@@ -24,19 +24,19 @@ export interface PlanLimits {
   /** null = unlimited */
   maxProjects: number | null;
   /**
+   * New projects a user may create per month (counted in
+   * `user_usage.projects_created` for the current "YYYY-MM" period).
+   * Independent of `maxProjects` (the total live-project cap).
+   * null = unlimited.
+   */
+  projectsPerMonth: number | null;
+  /**
    * Monthly AI token allowance (prompt + completion tokens) summed from
-   * `project_generations.total_tokens`. null = unlimited.
+   * `project_generations.total_tokens`. Applies to every user — all AI calls
+   * run on platform-owned provider keys, so every generation is platform-billed.
+   * null = unlimited.
    */
   tokensPerMonth: number | null;
-  /**
-   * When true, users running on their own provider keys (BYOK — rows in
-   * `user_provider_keys` for a non-TokenFree provider) are exempt from the
-   * token allowance, because those generations cost the platform nothing.
-   * Attribution is best-effort: `project_generations` does not record which
-   * credential a generation used, so the exemption is based on whether the
-   * user currently has BYOK keys stored.
-   */
-  byokTokensExempt: boolean;
 }
 
 /**
@@ -83,6 +83,15 @@ export const BASIC_TOKENS_PER_MONTH = 5_000_000;
 export const STANDARD_TOKENS_PER_MONTH = 20_000_000;
 export const PRO_TOKENS_PER_MONTH = 80_000_000;
 
+/**
+ * New-project creations allowed per month per plan. Named constants so
+ * finance/product can tune them in one place. null = unlimited.
+ */
+export const TRIAL_PROJECTS_PER_MONTH = 1;
+export const BASIC_PROJECTS_PER_MONTH = 3;
+export const STANDARD_PROJECTS_PER_MONTH = 10;
+export const PRO_PROJECTS_PER_MONTH: number | null = null;
+
 export const PLANS: Record<PlanId, PlanDef> = {
   trial: {
     id: 'trial',
@@ -95,8 +104,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: 3,
       sandboxSecondsPerMonth: 10 * HOUR,
       maxProjects: 1,
+      projectsPerMonth: TRIAL_PROJECTS_PER_MONTH,
       tokensPerMonth: TRIAL_TOKENS_PER_MONTH,
-      byokTokensExempt: true,
     },
   },
   basic: {
@@ -110,8 +119,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 200 * HOUR,
       maxProjects: 3,
+      projectsPerMonth: BASIC_PROJECTS_PER_MONTH,
       tokensPerMonth: BASIC_TOKENS_PER_MONTH,
-      byokTokensExempt: true,
     },
   },
   standard: {
@@ -125,8 +134,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 500 * HOUR,
       maxProjects: null,
+      projectsPerMonth: STANDARD_PROJECTS_PER_MONTH,
       tokensPerMonth: STANDARD_TOKENS_PER_MONTH,
-      byokTokensExempt: true,
     },
   },
   pro: {
@@ -140,8 +149,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
       generationsLifetime: null,
       sandboxSecondsPerMonth: 700 * HOUR,
       maxProjects: null,
+      projectsPerMonth: PRO_PROJECTS_PER_MONTH,
       tokensPerMonth: PRO_TOKENS_PER_MONTH,
-      byokTokensExempt: true,
     },
   },
 };

@@ -60,6 +60,12 @@ export default function SubscriptionSection({
   }, [entitlements, loadEntitlements]);
 
   const formatHours = (seconds: number) => `${(seconds / 3600).toFixed(1)}h`;
+  const formatTokens = (tokens: number) =>
+    tokens >= 1_000_000
+      ? `${(tokens / 1_000_000).toFixed(1)}M`
+      : tokens >= 1_000
+        ? `${(tokens / 1_000).toFixed(1)}k`
+        : String(tokens);
   const showUpgrade = entitlements && entitlements.plan !== "pro";
   const hasLifetimeGenerations = entitlements?.limits.generationsLifetime != null;
 
@@ -149,6 +155,18 @@ export default function SubscriptionSection({
                 label="Saved projects"
                 used={entitlements.usage.projects}
                 limit={entitlements.limits.maxProjects}
+                format={(v) => String(v)}
+              />
+              <UsageMeter
+                label="AI tokens"
+                used={entitlements.tokensUsedThisMonth}
+                limit={entitlements.tokenAllowance}
+                format={formatTokens}
+              />
+              <UsageMeter
+                label="Projects this month"
+                used={entitlements.projectsCreatedThisMonth}
+                limit={entitlements.limits.projectsPerMonth}
                 format={(v) => String(v)}
               />
             </div>

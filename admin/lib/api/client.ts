@@ -13,6 +13,12 @@ import {
   QueueMetrics,
   DeadJobListResponse,
   SandboxInventory,
+  AiProvidersResponse,
+  AiProviderKeyResponse,
+  AiProviderPriorityResponse,
+  AiProviderModelsResponse,
+  AiRoleModelsResponse,
+  AiRoleModelsSaveResponse,
 } from "@/lib/types";
 import { useAuthStore } from "@/store/auth-store";
 
@@ -354,4 +360,80 @@ export async function requeueDlqJob(
 
 export async function fetchSandboxInventory(): Promise<SandboxInventory> {
   return fetchJson<SandboxInventory>(`${API_BASE}/sandboxes`);
+}
+
+// ─── AI Providers ───────────────────────────────────────────────────
+
+export async function getAiProviders(): Promise<AiProvidersResponse> {
+  return fetchJson<AiProvidersResponse>(`${API_BASE}/ai/providers`);
+}
+
+export async function saveAiProviderKey(
+  provider: string,
+  apiKey: string
+): Promise<AiProviderKeyResponse> {
+  return fetchJson<AiProviderKeyResponse>(
+    `${API_BASE}/ai/providers/${provider}/key`,
+    { method: "PUT", body: JSON.stringify({ apiKey }) }
+  );
+}
+
+export async function clearAiProviderKey(
+  provider: string
+): Promise<{ success: boolean }> {
+  return fetchJson<{ success: boolean }>(
+    `${API_BASE}/ai/providers/${provider}/key`,
+    { method: "DELETE" }
+  );
+}
+
+export async function setAiProviderPriority(
+  order: string[]
+): Promise<AiProviderPriorityResponse> {
+  return fetchJson<AiProviderPriorityResponse>(
+    `${API_BASE}/ai/providers/priority`,
+    { method: "PUT", body: JSON.stringify({ order }) }
+  );
+}
+
+export async function saveAiProviderModels(
+  provider: string,
+  models: string[]
+): Promise<AiProviderModelsResponse> {
+  return fetchJson<AiProviderModelsResponse>(
+    `${API_BASE}/ai/providers/${provider}/models`,
+    { method: "PUT", body: JSON.stringify({ models }) }
+  );
+}
+
+export async function resetAiProviderModels(
+  provider: string
+): Promise<AiProviderModelsResponse> {
+  return fetchJson<AiProviderModelsResponse>(
+    `${API_BASE}/ai/providers/${provider}/models`,
+    { method: "DELETE" }
+  );
+}
+
+export async function getAiRoleModels(): Promise<AiRoleModelsResponse> {
+  return fetchJson<AiRoleModelsResponse>(`${API_BASE}/ai/role-models`);
+}
+
+export async function saveAiRoleModels(
+  role: string,
+  models: string[]
+): Promise<AiRoleModelsSaveResponse> {
+  return fetchJson<AiRoleModelsSaveResponse>(
+    `${API_BASE}/ai/role-models/${role}`,
+    { method: "PUT", body: JSON.stringify({ models }) }
+  );
+}
+
+export async function resetAiRoleModels(
+  role: string
+): Promise<AiRoleModelsSaveResponse> {
+  return fetchJson<AiRoleModelsSaveResponse>(
+    `${API_BASE}/ai/role-models/${role}`,
+    { method: "DELETE" }
+  );
 }

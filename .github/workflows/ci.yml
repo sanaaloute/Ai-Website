@@ -69,14 +69,13 @@ jobs:
       run:
         working-directory: frontend
     # Harmless build-time values for the NEXT_PUBLIC_* vars referenced in
-    # frontend code (lib/api/backendConfig.ts, lib/seo.ts,
-    # lib/ai/aiWebsiteApiKey.ts). All of them have runtime fallbacks; these
-    # just keep the build output deterministic. frontend/next.config.mjs
-    # tolerates a missing repo-root .env (try/catch around loadEnvFile).
+    # frontend code (lib/api/backendConfig.ts, lib/seo.ts). All of them have
+    # runtime fallbacks; these just keep the build output deterministic.
+    # frontend/next.config.mjs tolerates a missing repo-root .env (try/catch
+    # around loadEnvFile).
     env:
       NEXT_PUBLIC_BACKEND_URL: http://localhost:4000
       NEXT_PUBLIC_SITE_URL: https://ci-placeholder.example.com
-      NEXT_PUBLIC_AI_WEBSITE_API_KEY_SITE_URL: https://ci-placeholder.example.com
     steps:
       - uses: actions/checkout@v4
 

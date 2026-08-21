@@ -20,6 +20,8 @@ export interface EntitlementUsage {
   generations: number;
   sandboxSeconds: number;
   projects: number;
+  /** New projects created in the current month (user_usage.projects_created). */
+  projectsCreatedThisMonth: number;
   /** AI tokens (prompt + completion) consumed in the current month. */
   tokens: number;
 }
@@ -33,6 +35,8 @@ export interface Entitlements {
   /** Convenience copies for the frontend usage meter. */
   tokensUsedThisMonth: number;
   tokenAllowance: number | null;
+  projectsCreatedThisMonth: number;
+  projectsPerMonth: number | null;
 }
 
 /**
@@ -73,7 +77,8 @@ const TOKEN_USAGE_CACHE_TTL_SECONDS = 60;
 
 /**
  * Resolves a user's plan, enforces feature gates and tracks monthly usage
- * (generations + sandbox seconds) in the `user_usage` table.
+ * (generations + sandbox seconds + projects created) in the `user_usage`
+ * table.
  *
  * Token usage is NOT written to `user_usage` (no tokens column); it is
  * computed on demand by summing `project_generations.total_tokens` for the
@@ -147,45 +152,18 @@ export class EntitlementsService {
   }
 
   /**
-   * Best-effort BYOK detection: true when the user has at least one stored
-   * provider key for a non-TokenFree provider (`user_provider_keys`).
-   * Generations do not record which credential they ran on, so this is a
-   * user-level approximation, not per-generation attribution. The legacy
-   * `users.ai_website_api_key` column holds a TokenFree (platform-billed)
-   * key, so it does NOT count as BYOK.
-   */
-  private async hasOwnProviderKeys(userId: string): Promise<boolean> {
-    const { count, error } = await this.supabase.admin
-      .from('user_provider_keys')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .neq('provider', 'tokenfree');
-    if (error) throw new Error(error.message);
-    return (count ?? 0) > 0;
-  }
-
-  /**
    * Throw 402 PLAN_LIMIT (quota: 'tokens') when the user's monthly token
-   * allowance is exhausted. Plans with byokTokensExempt skip the check for
-   * BYOK users (their generations cost the platform nothing).
+   * allowance is exhausted. The allowance applies to every user: BYOK was
+   * removed, so all generations run on platform-owned keys and are
+   * platform-billed.
    *
    * FAIL OPEN on lookup errors: a Redis/DB hiccup must not block paying
    * users, so when usage cannot be determined we log a warning and allow.
    */
   async assertTokenBudget(userId: string, plan?: PlanId): Promise<void> {
     const resolvedPlan = plan ?? (await this.getPlan(userId));
-    const limits = PLANS[resolvedPlan].limits;
-    const allowance = limits.tokensPerMonth;
+    const allowance = PLANS[resolvedPlan].limits.tokensPerMonth;
     if (allowance === null) return;
-
-    if (limits.byokTokensExempt) {
-      try {
-        if (await this.hasOwnProviderKeys(userId)) return;
-      } catch (e) {
-        this.logger.warn(`BYOK lookup failed for user ${userId}; allowing generation: ${e instanceof Error ? e.message : String(e)}`);
-        return;
-      }
-    }
 
     const used = await this.getMonthlyTokensUsed(userId);
     if (used === null) return; // lookup failed — fail open (already logged)
@@ -226,6 +204,7 @@ export class EntitlementsService {
         : (monthRow?.generations ?? 0),
       sandboxSeconds: Number(monthRow?.sandbox_seconds ?? 0),
       projects: projectsRes.count ?? 0,
+      projectsCreatedThisMonth: monthRow?.projects_created ?? 0,
       tokens,
     };
   }
@@ -242,6 +221,8 @@ export class EntitlementsService {
       usage,
       tokensUsedThisMonth: usage.tokens,
       tokenAllowance: def.limits.tokensPerMonth,
+      projectsCreatedThisMonth: usage.projectsCreatedThisMonth,
+      projectsPerMonth: def.limits.projectsPerMonth,
     };
   }
 
@@ -253,13 +234,52 @@ export class EntitlementsService {
     }
   }
 
-  /** Throw 402 when the user reached their plan's project limit. */
+  /**
+   * Throw 402 when the user may not create another project: either the plan's
+   * total live-project cap (`maxProjects`) is reached, or the monthly
+   * creation quota (`projectsPerMonth`) is exhausted.
+   *
+   * The monthly quota is enforced with an atomic check-and-increment on
+   * `user_usage.projects_created` (same INSERT…ON CONFLICT…WHERE pattern as
+   * consumeGeneration): the counter is consumed here, before the project row
+   * is inserted, so concurrent saves cannot both slip past the limit.
+   */
   async assertCanCreateProject(userId: string): Promise<void> {
     const plan = await this.getPlan(userId);
-    const usage = await this.getUsage(userId, plan);
-    const limit = PLANS[plan].limits.maxProjects;
-    if (limit !== null && usage.projects >= limit) {
-      throw new PlanLimitException({ quota: 'projects', requiredPlan: 'standard' });
+    const limits = PLANS[plan].limits;
+
+    // Total cap: count the user's live projects.
+    if (limits.maxProjects !== null) {
+      const usage = await this.getUsage(userId, plan);
+      if (usage.projects >= limits.maxProjects) {
+        throw new PlanLimitException({
+          quota: 'projects',
+          requiredPlan: 'standard',
+          message: `Project limit reached — the ${PLANS[plan].label} plan allows ${limits.maxProjects} project${limits.maxProjects === 1 ? '' : 's'} in total. Delete a project or upgrade to continue.`,
+        });
+      }
+    }
+
+    const monthlyLimit = limits.projectsPerMonth;
+    if (monthlyLimit === null) return;
+
+    // Atomic check-and-increment: the UPDATE only applies while under the
+    // monthly limit; zero rows returned means the quota is exhausted.
+    const period = this.currentPeriod();
+    const rows = await this.prisma.$queryRaw<{ projects_created: number }[]>`
+      INSERT INTO user_usage (user_id, period, projects_created)
+      VALUES (${userId}::uuid, ${period}, 1)
+      ON CONFLICT (user_id, period)
+      DO UPDATE SET projects_created = user_usage.projects_created + 1
+      WHERE user_usage.projects_created < ${monthlyLimit}
+      RETURNING projects_created
+    `;
+    if (rows.length === 0) {
+      throw new PlanLimitException({
+        quota: 'projects',
+        requiredPlan: plan === 'trial' ? 'basic' : plan === 'basic' ? 'standard' : 'pro',
+        message: `Monthly project creation limit reached — the ${PLANS[plan].label} plan allows ${monthlyLimit} new project${monthlyLimit === 1 ? '' : 's'} per month. Upgrade to continue.`,
+      });
     }
   }
 

@@ -515,12 +515,10 @@ Resolved via `ShadcnMcpServerService`.
 | **E2B** | `E2B_API_KEY` | Remote sandbox lifecycle (create, attach, kill, renew), file system, command execution, Vite preview, PocketBase hosting. |
 | **Supabase PostgreSQL** | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | User/project/auth/billing data, LangGraph checkpoints (`agent_checkpoints`, `agent_writes`, `agent_memories`, `project_generations`). |
 | **Redis** | `REDIS_URL` | BullMQ, rate limits, sessions, cancellation, event pub/sub, sandbox state. |
-| **TokenFree API** | `AI_BASE_URL`, `AI_API_KEY` / user keys | Default LLM gateway (models: `kimi-k2.5`, `qwen-max`). |
-| **OpenAI API** | user keys | `gpt-4.1`, `gpt-4.1-mini`. |
-| **OpenRouter** | user keys | `openai/gpt-4.1`, `google/gemini-2.0-flash-001`. |
-| **Groq** | user keys | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`. |
-| **Ollama Cloud** | user keys | `gpt-oss:120b-cloud`, `qwen3-coder:480b-cloud`. |
-| **Kie AI** | user keys | `gpt-4o`. |
+| **TokenFree API** | `TOKENFREE_BASE_URL`, `TOKENFREE_API_KEY` (platform key) | Default LLM gateway (models: `kimi-k2.5`, `qwen-max`). |
+| **OpenRouter** | `OPENROUTER_API_KEY` (platform key, optional) | `openai/gpt-4.1`, `google/gemini-2.0-flash-001`. |
+| **Ollama Cloud** | `OLLAMA_CLOUD_API_KEY` (platform key, optional) | `gpt-oss:120b-cloud`, `qwen3-coder:480b-cloud`. |
+| **Kie AI** | `KIE_AI_API_KEY` (platform key, optional) | `gpt-4o`. |
 | **Context7** | `CONTEXT7_API_KEY` (optional) | Documentation retrieval for MCP docs tools. |
 | **shadcn/ui Registry** | `https://ui.shadcn.com/r` | Component registry search and installation. |
 | **Paddle** | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` (optional) | Billing/checkout/webhooks. |
@@ -550,9 +548,10 @@ Resolved via `ShadcnMcpServerService`.
 
 ### 10.2 Provider resolution
 
-- `ProviderKeysService.resolveCredentials(userId)` reads `user_provider_keys` and `users.active_provider`, falling back to legacy `users.ai_website_api_key`.
-- Keys are validated on save via `AiGatewayService.validateApiKey`.
-- The model resolver builds an ordered sequence of models to try, starting with the role primary, then the default model, then the full allowed list.
+- All AI calls use platform-owned provider keys (BYOK removed): `PlatformCredentialsService.getCredentials()` delegates to `AiPlatformConfigService`, which merges admin-dashboard overrides from Postgres (`platform_ai_provider_configs` / `platform_ai_role_models`) over the env bootstrap (`TOKENFREE_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_CLOUD_API_KEY`, `KIE_AI_API_KEY`, ordered by `AI_PROVIDER_PRIORITY`). DB rows override env per item (key, priority, models); env remains the bootstrap fallback and production still refuses to boot without at least one env key.
+- The config snapshot is loaded asynchronously and revalidated every ~30s (fail-open: DB errors keep the last snapshot); admin writes trigger an immediate `refresh()` in the serving process. Admin-managed keys are stored AES-256-GCM encrypted (`enc:v1:` payloads via `EncryptionService`) and never logged.
+- The AI gateway fails over through the credential list in priority order, subject to the per-provider circuit breaker. Per-provider model lists (admin override or registry default) gate which requested models a provider candidate serves.
+- The model resolver builds an ordered sequence of models to try: a DB role override when the admin set one, else the env/default path (role primary, then the default model, then the full allowed list). The allowlist is the union of `AI_ALLOWED_MODELS` and every provider's effective models.
 
 ### 10.3 Streaming modes
 

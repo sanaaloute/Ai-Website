@@ -2,30 +2,21 @@ import {
   Controller,
   Get,
   Patch,
-  Put,
   Delete,
   Post,
   Body,
-  Param,
   UseGuards,
   Query,
-  HttpStatus,
-  HttpException,
 } from '@nestjs/common';
 import { AuthGuard } from '@/common/guards/auth.guard';
 import { OptionalAuthGuard } from '@/common/guards/optional-auth.guard';
 import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User } from '@/types';
 import { SupabaseService } from '@/lib/supabase.service';
-import { ProviderKeysService } from './provider-keys.service';
-import { isProviderId, listProviders } from '@/lib/llm-providers';
 
 @Controller('api')
 export class ProfileController {
-  constructor(
-    private readonly supabase: SupabaseService,
-    private readonly providerKeys: ProviderKeysService,
-  ) {}
+  constructor(private readonly supabase: SupabaseService) {}
 
   @Get('profile')
   @UseGuards(AuthGuard)
@@ -82,109 +73,6 @@ export class ProfileController {
     patch.updated_at = new Date().toISOString();
     const ok = await this.supabase.updateProfile(user.id, patch);
     return { ok };
-  }
-
-  @Get('llm-providers')
-  @UseGuards(AuthGuard)
-  getLlmProviders() {
-    return {
-      ok: true,
-      providers: listProviders().map((p) => ({
-        id: p.id,
-        label: p.label,
-        keySiteUrl: p.keySiteUrl,
-        models: p.models,
-      })),
-    };
-  }
-
-  @Get('provider-keys')
-  @UseGuards(AuthGuard)
-  async getProviderKeys(@CurrentUser() user: User) {
-    const state = await this.providerKeys.listKeys(user.id);
-    return { ok: true, ...state };
-  }
-
-  @Put('provider-keys/:provider')
-  @UseGuards(AuthGuard)
-  async saveProviderKey(
-    @CurrentUser() user: User,
-    @Param('provider') provider: string,
-    @Body() body: { api_key?: string; apiKey?: string },
-  ) {
-    if (!isProviderId(provider)) {
-      throw new HttpException({ success: false, error: `Unknown provider: ${provider}` }, HttpStatus.BAD_REQUEST);
-    }
-    const apiKey = String(body.api_key ?? body.apiKey ?? '').trim();
-    if (!apiKey) throw new HttpException({ success: false, error: 'api_key is required' }, HttpStatus.BAD_REQUEST);
-
-    const result = await this.providerKeys.saveKey(user.id, provider, apiKey);
-    if (!result.ok) {
-      throw new HttpException({ success: false, error: result.error }, HttpStatus.BAD_REQUEST);
-    }
-    return { provider, ...result };
-  }
-
-  @Delete('provider-keys/:provider')
-  @UseGuards(AuthGuard)
-  async deleteProviderKey(@CurrentUser() user: User, @Param('provider') provider: string) {
-    if (!isProviderId(provider)) {
-      throw new HttpException({ success: false, error: `Unknown provider: ${provider}` }, HttpStatus.BAD_REQUEST);
-    }
-    const { activeProvider } = await this.providerKeys.deleteKey(user.id, provider);
-    return { ok: true, provider, activeProvider };
-  }
-
-  @Put('provider-keys-active')
-  @UseGuards(AuthGuard)
-  async setActiveProvider(@CurrentUser() user: User, @Body() body: { provider?: string }) {
-    const provider = String(body.provider ?? '').trim();
-    if (!isProviderId(provider)) {
-      throw new HttpException({ success: false, error: `Unknown provider: ${provider}` }, HttpStatus.BAD_REQUEST);
-    }
-    const result = await this.providerKeys.setActiveProvider(user.id, provider);
-    if (!result.ok) {
-      throw new HttpException({ success: false, error: result.error }, HttpStatus.BAD_REQUEST);
-    }
-    return result;
-  }
-
-  @Get('ai-website-api-key')
-  @UseGuards(AuthGuard)
-  async getApiKey(@CurrentUser() user: User) {
-    const state = await this.providerKeys.listKeys(user.id);
-    const tokenfree = state.keys.find((k) => k.provider === 'tokenfree');
-    return {
-      ok: true,
-      hasApiKey: !!tokenfree,
-      keyPreview: tokenfree?.keyPreview ?? null,
-    };
-  }
-
-  @Put('ai-website-api-key')
-  @UseGuards(AuthGuard)
-  async saveApiKey(@CurrentUser() user: User, @Body() body: { api_key?: string; apiKey?: string }) {
-    const apiKey = String(body.api_key ?? body.apiKey ?? '').trim();
-    if (!apiKey) throw new HttpException({ success: false, error: 'api_key is required' }, HttpStatus.BAD_REQUEST);
-
-    const result = await this.providerKeys.saveKey(user.id, 'tokenfree', apiKey);
-    if (!result.ok) {
-      throw new HttpException({ success: false, error: result.error }, HttpStatus.BAD_REQUEST);
-    }
-    return {
-      ok: true,
-      hasApiKey: true,
-      keyPreview: result.keyPreview,
-      validated: result.validated,
-      validationWarning: result.validationWarning,
-    };
-  }
-
-  @Delete('ai-website-api-key')
-  @UseGuards(AuthGuard)
-  async deleteApiKey(@CurrentUser() user: User) {
-    await this.providerKeys.deleteKey(user.id, 'tokenfree');
-    return { ok: true, hasApiKey: false, keyPreview: null };
   }
 
   @Get('conversation-state')

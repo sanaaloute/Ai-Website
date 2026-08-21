@@ -1,11 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { env } from '@/config/env';
-import { ProviderId, providerModels } from '@/lib/llm-providers';
+import { ProviderId } from '@/lib/llm-providers';
+import { AiPlatformConfigService } from '@/lib/ai-platform-config.service';
 
 /**
  * Models approved for use in the AI-Website agent runtime (legacy TokenFree
  * gateway) come from AI_ALLOWED_MODELS (comma-separated); defaults below.
- * Per-provider model allowlists live in `llm-providers.ts`.
+ * The effective allowlist is the union of this list and every provider's
+ * effective models (admin overrides / registry — see AiPlatformConfigService).
  */
 const DEFAULT_ALLOWED_MODELS = ['kimi-k2.5', 'qwen-max'];
 
@@ -59,6 +61,8 @@ export class ModelResolverService {
   /** Parsed-once AGENT_NODE_ROLES overrides (null = not parsed yet). */
   private nodeRoleOverrides: Record<string, ModelRole> | null = null;
 
+  constructor(private readonly aiConfig: AiPlatformConfigService) {}
+
   /**
    * Role for a node: AGENT_NODE_ROLES override first, then the default map,
    * then 'reasoning'. The JSON env var is parsed once per instance; entries
@@ -99,42 +103,38 @@ export class ModelResolverService {
    * The first model is the role-specific preferred model; subsequent models are fallbacks.
    *
    * When `providerId` is given, the sequence is built from that provider's
-   * approved models (see `llm-providers.ts`): heavyweight roles prefer the
-   * most capable model, "fast" roles prefer the lightest one.
+   * effective models (admin override when set, else the registry default —
+   * see AiPlatformConfigService): heavyweight roles prefer the most capable
+   * model, "fast" roles prefer the lightest one.
+   *
+   * Role model lists come from the admin-managed config snapshot when the
+   * role has a DB override; otherwise the env/default path applies
+   * (AI_MODEL_<ROLE> primary, then AI_DEFAULT_MODEL, then AI_ALLOWED_MODELS).
    */
   resolveSequence(nodeType: string, providerId?: ProviderId): string[] {
     const role = this.roleFor(nodeType);
 
     if (providerId) {
-      const models = providerModels(providerId);
-      // Registry lists models biggest-first; fast roles want the lightest first.
+      const models = this.aiConfig.getProviderModels(providerId);
+      // Effective lists are biggest-first; fast roles want the lightest first.
       return role === 'fast' ? [...models].reverse() : models;
     }
 
     const e = env();
     const allowed = e.aiAllowedModels.length ? e.aiAllowedModels : DEFAULT_ALLOWED_MODELS;
-    const allowedSet = new Set(allowed);
+    // The allowlist is the union of AI_ALLOWED_MODELS and every provider's
+    // effective models: admin/registry-listed models are always legitimate.
+    const allowedSet = new Set([...allowed, ...this.aiConfig.getAllProviderModels()]);
 
-    // Role primaries are env-configurable (AI_MODEL_REASONING / _CODE /
-    // _REVIEW / _FAST); each must also be in AI_ALLOWED_MODELS to take effect.
-    const rolePrimaries: Record<ModelRole, string> = {
-      reasoning: e.aiModelReasoning,
-      code: e.aiModelCode,
-      review: e.aiModelReview,
-      fast: e.aiModelFast,
-    };
-
-    const sequence = this.dedupe([
-      rolePrimaries[role],
-      e.aiDefaultModel,
-      ...allowed,
-    ]).filter((model) => {
+    // Effective role list from the config snapshot: DB override when the admin
+    // set one, else the env-derived default sequence for the role.
+    const sequence = this.dedupe(this.aiConfig.getRoleModels()[role]).filter((model) => {
       const ok = allowedSet.has(model);
       if (!ok) {
-        // Fail LOUDLY: a silently dropped AI_DEFAULT_MODEL/role primary is a
-        // config bug that used to be invisible.
+        // Fail LOUDLY: a silently dropped role/default model is a config bug
+        // that used to be invisible.
         this.warnOnce(
-          `Model "${model}" is configured but not in AI_ALLOWED_MODELS (${allowed.join(', ')}) — skipping it.`,
+          `Model "${model}" is configured but not in the allowed models (${allowed.join(', ')} + provider models) — skipping it.`,
         );
       }
       return ok;
@@ -142,7 +142,7 @@ export class ModelResolverService {
 
     if (sequence.length === 0) {
       this.warnOnce(
-        `No usable models after filtering against AI_ALLOWED_MODELS (${allowed.join(', ')}); falling back to "${allowed[0]}".`,
+        `No usable models after filtering against the allowed models (${allowed.join(', ')} + provider models); falling back to "${allowed[0]}".`,
       );
       return allowed.slice(0, 1);
     }

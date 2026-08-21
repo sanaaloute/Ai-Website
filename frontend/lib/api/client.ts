@@ -114,21 +114,6 @@ async function apiDelete<T = unknown>(
   );
 }
 
-async function apiPut<T = unknown>(
-  path: string,
-  body?: Record<string, unknown>,
-  context?: string
-): Promise<SafeFetchResult<T>> {
-  return safeFetchJson<T>(
-    apiUrl(path),
-    {
-      method: 'PUT',
-      body: body ? JSON.stringify(body) : undefined,
-    },
-    context ?? path
-  );
-}
-
 async function apiPatch<T = unknown>(
   path: string,
   body?: Record<string, unknown>,
@@ -543,7 +528,7 @@ export async function checkPreviewErrors() {
   return apiGet<{ success: boolean; hasErrors: boolean; errors: unknown[]; storage: string }>('/check-preview-errors', 'checkPreviewErrors');
 }
 
-// ─── User / Profile / API Key APIs ──────────────────────────────────────
+// ─── User / Profile APIs ────────────────────────────────────────────────
 
 export async function getSession() {
   return safeFetchJson<{ user: Record<string, unknown> }>(
@@ -551,71 +536,6 @@ export async function getSession() {
     { method: 'GET' },
     'getSession'
   );
-}
-
-export async function getAiWebsiteApiKey() {
-  return apiGet<{ ok: boolean; hasApiKey: boolean; keyPreview: string | null }>('/ai-website-api-key', 'getAiWebsiteApiKey');
-}
-
-export async function updateAiWebsiteApiKey(apiKey: string) {
-  return apiPut<{
-    ok: boolean;
-    hasApiKey: boolean;
-    keyPreview: string;
-    validated: boolean;
-    validationWarning: string | null;
-  }>('/ai-website-api-key', { api_key: apiKey }, 'updateAiWebsiteApiKey');
-}
-
-export async function deleteAiWebsiteApiKey() {
-  return apiDelete<{ ok: boolean; hasApiKey: boolean; keyPreview: string | null }>('/ai-website-api-key', undefined, 'deleteAiWebsiteApiKey');
-}
-
-// ─── LLM provider keys ──────────────────────────────────────────────────
-
-export interface LlmProviderInfo {
-  id: string;
-  label: string;
-  keySiteUrl: string;
-  models: string[];
-}
-
-export interface ProviderKeyView {
-  provider: string;
-  keyPreview: string;
-}
-
-export interface ProviderKeysState {
-  ok: boolean;
-  activeProvider: string | null;
-  keys: ProviderKeyView[];
-}
-
-export async function getLlmProviders() {
-  return apiGet<{ ok: boolean; providers: LlmProviderInfo[] }>('/llm-providers', 'getLlmProviders');
-}
-
-export async function getProviderKeys() {
-  return apiGet<ProviderKeysState>('/provider-keys', 'getProviderKeys');
-}
-
-export async function saveProviderKey(provider: string, apiKey: string) {
-  return apiPut<{
-    ok: boolean;
-    provider: string;
-    keyPreview: string;
-    activeProvider: string | null;
-    validated: boolean;
-    validationWarning: string | null;
-  }>(`/provider-keys/${provider}`, { api_key: apiKey }, 'saveProviderKey');
-}
-
-export async function deleteProviderKey(provider: string) {
-  return apiDelete<{ ok: boolean; provider: string; activeProvider: string | null }>(`/provider-keys/${provider}`, undefined, 'deleteProviderKey');
-}
-
-export async function setActiveProvider(provider: string) {
-  return apiPut<{ ok: boolean; activeProvider: string }>('/provider-keys-active', { provider }, 'setActiveProvider');
 }
 
 export async function requestPasswordReset(body: {
@@ -742,6 +662,10 @@ export interface PlanLimits {
   generationsLifetime: number | null;
   sandboxSecondsPerMonth: number | null;
   maxProjects: number | null;
+  /** Monthly AI token allowance (prompt + completion tokens). null = unlimited. */
+  tokensPerMonth: number | null;
+  /** Monthly project-creation cap. null = unlimited. */
+  projectsPerMonth: number | null;
 }
 
 export interface Entitlements {
@@ -750,7 +674,17 @@ export interface Entitlements {
   planLabel: string;
   features: PlanFeatureId[];
   limits: PlanLimits;
-  usage: { generations: number; sandboxSeconds: number; projects: number };
+  usage: {
+    generations: number;
+    sandboxSeconds: number;
+    projects: number;
+    projectsCreatedThisMonth: number;
+    tokens: number;
+  };
+  /** Convenience copies for the usage meters. */
+  tokensUsedThisMonth: number;
+  tokenAllowance: number | null;
+  projectsCreatedThisMonth: number;
 }
 
 export interface BillingPlan {

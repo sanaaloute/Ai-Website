@@ -350,12 +350,14 @@ export class AgentProcessor extends WorkerHost {
       const promptTokens = parseInt(hash?.prompt ?? '0', 10) || 0;
       const completionTokens = parseInt(hash?.completion ?? '0', 10) || 0;
       const totalTokens = parseInt(hash?.total ?? '0', 10) || promptTokens + completionTokens;
-      // Best-effort: ai-gateway may record the models it used under a
-      // comma-separated `models` hash field; absent in the current gateway.
-      const modelsUsed =
-        typeof hash?.models === 'string' && hash.models
-          ? hash.models.split(',').map((m) => m.trim()).filter(Boolean)
-          : undefined;
+      // The ai-gateway records one `model:<provider>/<model>` counter field
+      // per LLM call; most-used first so the admin list shows the dominant
+      // models at the front.
+      const modelsUsed = Object.entries(hash ?? {})
+        .filter(([field]) => field.startsWith('model:'))
+        .map(([field, count]) => ({ name: field.slice('model:'.length), count: parseInt(count, 10) || 0 }))
+        .sort((a, b) => b.count - a.count)
+        .map((m) => m.name);
 
       const data: Prisma.project_generationsUpdateInput = {};
       if (totalTokens > 0) {

@@ -36,7 +36,6 @@ function AISandboxPage() {
     integrations,
     sendChatMessage,
     abortChatMessage,
-    saveAiWebsiteApiKey,
     isWorkspaceLoading,
     lastSavedProjectIdRef,
     openCloudProjectRef,
@@ -150,7 +149,6 @@ function AISandboxPage() {
 
         <GenerationDialogOverlays
           conversationContext={chat.conversationContext}
-          saveAiWebsiteApiKey={saveAiWebsiteApiKey}
           saveDatabaseConnection={integrations.saveDatabaseConnection}
           defaultGithubRepoName={integrations.defaultGithubRepoName}
           executeGithubPush={integrations.executeGithubPush}

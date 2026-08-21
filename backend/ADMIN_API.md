@@ -828,6 +828,186 @@ Inventory of known sandboxes with a live health probe for each.
 
 ---
 
+### AI Provider Config
+
+Platform AI provider management: provider API keys, failover priority, per-provider model lists, and per-task-role model lists. All values set here are stored in Postgres and override the env/bootstrap defaults **per item**; clearing an override reverts to the env key / `AI_PROVIDER_PRIORITY` / registry model list / `AI_MODEL_*` default. Changes apply immediately in the serving process and propagate to other processes within ~30s.
+
+- Known providers: `tokenfree`, `openrouter`, `ollama_cloud`, `kie_ai`.
+- Known roles: `reasoning`, `code`, `review`, `fast`.
+- Keys are stored AES-256-GCM encrypted and are **never returned raw** — only `hasKey` / `keyPreview` / `keySource` are exposed.
+
+#### `GET /ai/providers`
+
+List all known providers with their effective config, in failover priority order.
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "providers": [
+    {
+      "id": "tokenfree",
+      "label": "TokenFree",
+      "baseUrl": "https://www.tokenfree.com/v1",
+      "hasKey": true,
+      "keyPreview": "sk-ab...wxyz",
+      "keySource": "db",
+      "priority": 1,
+      "models": ["kimi-k2.5", "qwen-max"],
+      "defaultModels": ["kimi-k2.5", "qwen-max"]
+    }
+  ]
+}
+```
+
+- `keySource`: `"db"` (admin-set), `"env"` (bootstrap env var), or `null` (no key configured).
+- `keyPreview`: masked key (`first5...last4`); `null` when no key is set.
+- `models`: effective model list (DB override when set); `defaultModels`: registry default.
+
+---
+
+#### `PUT /ai/providers/:provider/key`
+
+Store (or replace) a provider's platform API key. The key is validated against the provider before saving: a definitive authentication failure (401/403 from every model) rejects the request; transient gateway problems (5xx, timeouts) save the key anyway and return a `validationWarning`.
+
+**Request Body**
+
+```json
+{ "apiKey": "sk-..." }
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "keyPreview": "sk-or...1234",
+  "keySource": "db",
+  "validated": true,
+  "validationWarning": "optional — present only when the key saved despite a transient validation problem"
+}
+```
+
+- `validated`: `false` when the key was saved but validation hit a transient gateway problem (see `validationWarning`).
+
+**Response `400 Bad Request`** — unknown provider, empty key, or the provider definitively rejected the key:
+
+```json
+{ "message": "The provider rejected this API key (authentication failed). ...", "error": "Bad Request", "statusCode": 400 }
+```
+
+---
+
+#### `DELETE /ai/providers/:provider/key`
+
+Clear the DB key override. The env key (when set) takes over again.
+
+**Response `200 OK`** — `{ "success": true }`. **Response `400 Bad Request`** — unknown provider.
+
+---
+
+#### `PUT /ai/providers/priority`
+
+Set the provider failover order. The body must contain each known provider exactly once; priorities are stored as 1..N.
+
+**Request Body**
+
+```json
+{ "order": ["openrouter", "tokenfree", "ollama_cloud", "kie_ai"] }
+```
+
+**Response `200 OK`**
+
+```json
+{ "success": true, "order": ["openrouter", "tokenfree", "ollama_cloud", "kie_ai"] }
+```
+
+**Response `400 Bad Request`** — the list misses a provider, duplicates one, or contains an unknown id.
+
+---
+
+#### `PUT /ai/providers/:provider/models`
+
+Override a provider's model list (ordered biggest/most-capable first). Entries are trimmed, emptied entries dropped, duplicates removed.
+
+**Request Body**
+
+```json
+{ "models": ["openai/gpt-4.1", "google/gemini-2.0-flash-001"] }
+```
+
+**Response `200 OK`** — `{ "success": true, "models": ["openai/gpt-4.1", "google/gemini-2.0-flash-001"] }` (the effective list).
+
+**Response `400 Bad Request`** — unknown provider, or the list is empty after normalization.
+
+---
+
+#### `DELETE /ai/providers/:provider/models`
+
+Revert a provider's model list to the registry default.
+
+**Response `200 OK`** — `{ "success": true, "models": [...] }` (the reverted default list). **Response `400 Bad Request`** — unknown provider.
+
+---
+
+#### `GET /ai/role-models`
+
+Effective model list per agent task role, with its source.
+
+**Response `200 OK`**
+
+```json
+{
+  "success": true,
+  "roles": {
+    "reasoning": ["kimi-k2.5", "qwen-max"],
+    "code": ["or-big", "kimi-k2.5"],
+    "review": ["kimi-k2.5", "qwen-max"],
+    "fast": ["qwen-max", "kimi-k2.5"]
+  },
+  "sources": { "reasoning": "default", "code": "db", "review": "default", "fast": "default" }
+}
+```
+
+- `sources[role]`: `"db"` (admin override) or `"default"` (env `AI_MODEL_*` / `AI_DEFAULT_MODEL` / `AI_ALLOWED_MODELS` resolution).
+
+---
+
+#### `PUT /ai/role-models/:role`
+
+Override the model list for one role. Entries are trimmed, emptied entries dropped, duplicates removed. Models outside the runtime allowlist (`AI_ALLOWED_MODELS` ∪ provider models) are skipped with a warning when the agent resolves them.
+
+**Request Body**
+
+```json
+{ "models": ["or-big", "kimi-k2.5"] }
+```
+
+**Response `200 OK`**
+
+```json
+{ "success": true, "models": ["or-big", "kimi-k2.5"] }
+```
+
+**Response `400 Bad Request`** — unknown role, or the list is empty after normalization.
+
+---
+
+#### `DELETE /ai/role-models/:role`
+
+Revert one role to the env/default model resolution.
+
+**Response `200 OK`**
+
+```json
+{ "success": true, "models": ["kimi-k2.5", "qwen-max"] }
+```
+
+**Response `400 Bad Request`** — unknown role.
+
+---
+
 ## Error Handling
 
 All errors are returned as JSON:
@@ -876,4 +1056,14 @@ GET    /api/admin/queue
 GET    /api/admin/queue/dlq?limit&offset
 POST   /api/admin/queue/dlq/:id/requeue
 GET    /api/admin/sandboxes
+
+GET    /api/admin/ai/providers
+PUT    /api/admin/ai/providers/priority          { order: [provider, ...] }
+PUT    /api/admin/ai/providers/:provider/key     { apiKey }
+DELETE /api/admin/ai/providers/:provider/key
+PUT    /api/admin/ai/providers/:provider/models  { models: [...] }
+DELETE /api/admin/ai/providers/:provider/models
+GET    /api/admin/ai/role-models
+PUT    /api/admin/ai/role-models/:role           { models: [...] }
+DELETE /api/admin/ai/role-models/:role
 ```

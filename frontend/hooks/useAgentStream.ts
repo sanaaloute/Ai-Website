@@ -57,7 +57,6 @@ export interface AgentStreamState {
 }
 
 export interface UseAgentStreamOptions {
-  apiKey?: string;
   onEvent?: (event: AgentStreamEvent) => void;
 }
 
