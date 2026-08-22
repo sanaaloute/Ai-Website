@@ -1,0 +1,84 @@
+# ============================================
+# Git metadata
+# ============================================
+.git
+.gitignore
+.gitattributes
+
+# ============================================
+# Environment (injected via docker-compose volumes)
+# ============================================
+.env
+.env.*
+
+# ============================================
+# Dependencies (installed inside container)
+# ============================================
+/vendor
+/node_modules
+docker/coolify-realtime/node_modules
+
+# ============================================
+# Build Artifacts (rebuilt in container)
+# ============================================
+/public/build
+/public/hot
+
+# ============================================
+# Storage Data (mounted as volumes in production)
+# ============================================
+/storage/app/backups
+/storage/app/ssh/keys
+/storage/app/ssh/mux
+/storage/app/tmp
+/storage/app/debugbar
+/storage/logs
+/storage/pail
+/storage/*.key
+
+# ============================================
+# IDE / Editor / OS
+# ============================================
+/.idea
+/.vscode
+/.fleet
+/.nova
+/.phpactor.json
+.DS_Store
+Thumbs.db
+
+# ============================================
+# Logs
+# ============================================
+npm-debug.log
+yarn-error.log
+*.log
+
+# ============================================
+# Testing (not needed in production image)
+# ============================================
+/tests
+.phpunit.cache
+.phpunit.result.cache
+phpunit.xml
+phpunit.dusk.xml
+
+# ============================================
+# Docker development configs (not used in production build)
+# ============================================
+docker/development/
+docker/testing-host/
+docker-compose*.yml
+
+# ============================================
+# Host-only files (not needed inside image)
+# ============================================
+/nginx/
+/scripts/
+generate_logo*.py
+
+# ============================================
+# Documentation
+# ============================================
+*.md
+LICENSE

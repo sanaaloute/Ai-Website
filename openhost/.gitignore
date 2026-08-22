@@ -1,0 +1,74 @@
+# ============================================
+# Environment files (never commit secrets)
+# ============================================
+.env
+.env.*
+!.env.development.example
+
+# ============================================
+# Dependencies
+# ============================================
+/vendor
+/node_modules
+
+# ============================================
+# Laravel Build Artifacts
+# ============================================
+/public/build
+/public/hot
+/public/storage
+
+# ============================================
+# Storage runtime data (subdir .gitignores handle contents)
+# ============================================
+/storage/*.key
+/storage/app/backups
+/storage/app/ssh/keys
+/storage/app/ssh/mux
+/storage/app/tmp
+/storage/app/debugbar
+/storage/logs
+/storage/pail
+
+# ============================================
+# IDE / Editor
+# ============================================
+/.idea
+/.vscode
+/.fleet
+/.nova
+/.phpactor.json
+
+# ============================================
+# OS Files
+# ============================================
+.DS_Store
+Thumbs.db
+
+# ============================================
+# Logs & Cache
+# ============================================
+npm-debug.log
+yarn-error.log
+*.log
+.phpunit.cache
+.phpunit.result.cache
+.ignition.json
+
+# ============================================
+# Testing
+# ============================================
+.env.dusk.local
+.env.windows-docker-desktop.example
+
+# ============================================
+# Misc
+# ============================================
+Homestead.json
+Homestead.yaml
+auth.json
+.rnd
+/.ssh
+/.bash_history
+/.npm
+/_data

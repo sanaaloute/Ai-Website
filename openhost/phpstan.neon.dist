@@ -1,0 +1,12 @@
+parameters:
+    level: 4
+    paths:
+        - app
+        - config
+        - routes
+    excludePaths:
+        - bootstrap/cache/*
+        - storage/*
+    treatPhpDocTypesAsCertain: false
+    checkModelProperties: true
+    checkMissingIterableValueType: false

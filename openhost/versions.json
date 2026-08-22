@@ -1,0 +1,16 @@
+{
+    "coolify": {
+        "v4": {
+            "version": "4.0.0"
+        },
+        "helper": {
+            "version": "latest"
+        },
+        "realtime": {
+            "version": "latest"
+        },
+        "sentinel": {
+            "version": "latest"
+        }
+    }
+}

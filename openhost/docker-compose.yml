@@ -1,0 +1,37 @@
+services:
+    openhost:
+        container_name: openhost
+        restart: always
+        working_dir: /var/www/html
+        extra_hosts:
+            - host.docker.internal:host-gateway
+        networks:
+            - openhost
+        depends_on:
+            - postgres
+            - redis
+            - soketi
+    postgres:
+        image: postgres:15-alpine
+        container_name: openhost-db
+        restart: always
+        networks:
+            - openhost
+    redis:
+        image: redis:7-alpine
+        container_name: openhost-redis
+        restart: always
+        networks:
+            - openhost
+    soketi:
+        container_name: openhost-realtime
+        extra_hosts:
+            - host.docker.internal:host-gateway
+        restart: always
+        networks:
+            - openhost
+networks:
+    openhost:
+        name: openhost
+        driver: bridge
+        external: false
