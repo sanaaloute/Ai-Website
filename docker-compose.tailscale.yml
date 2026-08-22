@@ -1,0 +1,30 @@
+# Mac Mini (production via EC2 relay) — ADDITIONAL port bindings on the
+# Tailscale interface so the EC2 relay can reach the stack.
+#
+# The default docker-compose.yml publishes on 127.0.0.1 only (local dev).
+# On the Mac Mini, run with BOTH files:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tailscale.yml up -d
+#
+# Requires MAC_TS_IP in .env (the Mac's `tailscale ip -4`, e.g. 100.x.y.z).
+# The TS-side ports (3100/3101/4100) avoid colliding with other stacks on
+# this Mac (e.g. legal-ai already owns the TS IP's port 3000). These ports
+# are reachable ONLY inside your tailnet — 100.64.0.0/10 is not publicly
+# routable — and should be further locked down with a Tailscale ACL so only
+# the EC2 relay node can reach them.
+
+services:
+  frontend:
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+      - "${MAC_TS_IP}:${FRONTEND_TS_PORT:-3100}:3000"
+
+  admin:
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-3001}:3000"
+      - "${MAC_TS_IP}:${ADMIN_TS_PORT:-3101}:3000"
+
+  backend:
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
+      - "${MAC_TS_IP}:${BACKEND_TS_PORT:-4100}:4000"
