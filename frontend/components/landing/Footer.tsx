@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import Image from "next/image";
 import { Link } from "@/i18n/navigation";
 
 export default function Footer() {
@@ -13,9 +14,7 @@ export default function Footer() {
         <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
-                AW
-              </div>
+              <Image src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
               <span className="font-semibold text-white">{t("brandName")}</span>
             </div>
           </div>

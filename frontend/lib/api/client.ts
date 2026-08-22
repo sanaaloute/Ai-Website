@@ -322,6 +322,22 @@ export async function getActiveAgentJob(sandboxId: string) {
   );
 }
 
+export interface OngoingAgentJob {
+  id: string;
+  sandboxId: string;
+  projectId?: string;
+  state: string;
+  startedAt: number;
+  promptSnippet: string;
+}
+
+export async function listOngoingAgentJobs() {
+  return apiGet<{ success: boolean; jobs: OngoingAgentJob[] }>(
+    '/agent-jobs/ongoing',
+    'listOngoingAgentJobs'
+  );
+}
+
 export async function chatStream(body: {
   provider: string;
   prompt: string;

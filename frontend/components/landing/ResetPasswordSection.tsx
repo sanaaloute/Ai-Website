@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Lock, Loader2, Sparkles } from "lucide-react";
+import { Lock, Loader2 } from "lucide-react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import LanguageSwitcher from "@/components/landing/LanguageSwitcher";
@@ -99,9 +100,7 @@ export default function ResetPasswordSection() {
         className="flex w-full flex-col items-center"
       >
         {/* Logo */}
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-white shadow-soft-glow">
-          <Sparkles size={22} />
-        </div>
+        <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14" priority />
 
         {/* Title */}
         <h1 className="mt-4 text-2xl font-semibold text-white">{t("title")}</h1>

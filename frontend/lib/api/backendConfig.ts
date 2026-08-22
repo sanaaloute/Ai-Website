@@ -6,13 +6,9 @@
 
 export function getBackendUrl(): string {
   const url = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
+  // Unset means same-origin — the intended production layout (nginx proxies
+  // /api to the backend), so it is not warning-worthy.
   if (!url) {
-    // Fallback for development — can be removed once env is configured
-    if (typeof window !== 'undefined') {
-      console.warn(
-        '[backendConfig] NEXT_PUBLIC_BACKEND_URL is not set. Falling back to same-origin.'
-      );
-    }
     return '';
   }
   return url.replace(/\/$/, '');

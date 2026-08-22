@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "AI-Website — AI App Builder",
-    "description": "AI-Website is an AI app builder that turns ideas into full-stack web applications in seconds."
+    "description": "Turn a single prompt into a complete website."
   },
   "navbar": {
     "brandName": "AI-Website",
@@ -21,10 +21,8 @@
     "download": "Download"
   },
   "homePageTitle": {
-    "rotating1": "Websites built from a single prompt.",
-    "rotating2": "Describe your idea. AI handles the rest.",
-    "rotating3": "Ship without the grind.",
-    "rotating4": "Your next startup starts here."
+    "title": "Your website, built from a single prompt.",
+    "subtitle": "Describe your idea — AI designs, codes, and ships it."
   },
   "promptInput": {
     "placeholder": "e.g. \"Build a SaaS dashboard for tracking MRR, churn, and growth.\"",
@@ -37,26 +35,26 @@
   "howItWorks": {
     "overline": "How it works",
     "heading": "From prompt to production in three steps.",
-    "subheading": "AI-Website wraps an advanced AI orchestration engine in a developer-first workflow. You own the code; AI-Website handles the plumbing.",
+    "subheading": "You own the code — we handle the plumbing.",
     "step1": {
       "label": "01",
       "title": "Describe your idea",
-      "body": "Write in natural language. Include the product, audience, and constraints — as if briefing a senior engineer."
+      "body": "Describe the product, audience, and constraints in plain language."
     },
     "step2": {
       "label": "02",
       "title": "AI generates everything",
-      "body": "AI-Website composes UI, API, data models, auth, and deployment into a cohesive Next.js project."
+      "body": "UI, API, data, auth, and deployment — composed into one project."
     },
     "step3": {
       "label": "03",
       "title": "Edit & deploy",
-      "body": "Inspect the generated code, tweak anything you like, and deploy to AI-Website Cloud or your own infra."
+      "body": "Tweak the code, then deploy to our cloud or your own."
     }
   },
   "pricing": {
     "overline": "Pricing",
-    "subheading": "Start free, upgrade when you are ready to ship. No hidden fees, cancel anytime.",
+    "subheading": "Start free. Upgrade when you're ready to ship.",
     "monthly": "Monthly",
     "yearly": "Yearly",
     "yearlyBadge": "1 month free",
@@ -77,7 +75,7 @@
     "plans": {
       "trial": {
         "name": "Trial",
-        "description": "Try the builder with a free allowance.",
+        "description": "Try the builder for free.",
         "cta": "Start free",
         "features": [
           "3 generations",
@@ -89,7 +87,7 @@
       },
       "basic": {
         "name": "Basic",
-        "description": "For hobbyists building a few sites each month.",
+        "description": "For hobby projects.",
         "cta": "Choose Basic",
         "features": [
           "10 generations per month",
@@ -103,7 +101,7 @@
       },
       "standard": {
         "name": "Standard",
-        "description": "For builders shipping production apps.",
+        "description": "For shipping production apps.",
         "cta": "Choose Standard",
         "features": [
           "50 generations per month",
@@ -118,7 +116,7 @@
       },
       "pro": {
         "name": "Pro",
-        "description": "Unlimited creation with the full deployment stack.",
+        "description": "Unlimited creation, full deployment stack.",
         "cta": "Choose Pro",
         "features": [
           "Unlimited generations",
@@ -136,7 +134,7 @@
   "contact": {
     "overline": "Contact",
     "heading": "Get in touch",
-    "subheading": "Have a question, feedback, or a partnership idea? We'd love to hear from you.",
+    "subheading": "We'd love to hear from you.",
     "emailLabel": "Email us",
     "emailValue": "elsone121617@outlook.com",
     "responseTime": "We usually reply within one business day.",
@@ -146,7 +144,7 @@
   "download": {
     "overline": "Desktop app",
     "heading": "SoftChat — Desktop AI app builder",
-    "description": "Generate apps locally on your machine with secure model connections. Download, install, and start building from your desktop.",
+    "description": "Generate apps locally with secure model connections.",
     "windows": "Download for Windows",
     "windowsDesc": "Installer & portable",
     "linux": "Download for Linux",
@@ -173,20 +171,20 @@
   "legal": {
     "terms": {
       "title": "Terms of Service",
-      "description": "Read the AI-Website Terms of Service, covering acceptable use, payments, subscriptions, and intellectual property.",
+      "description": "The terms that govern your use of AI-Website.",
       "lastUpdated": "Last updated: {date}"
     },
     "privacy": {
       "title": "Privacy Policy",
-      "description": "Read the AI-Website Privacy Policy to learn how we collect, use, and protect your personal information.",
+      "description": "How we collect, use, and protect your data.",
       "lastUpdated": "Last updated: {date}"
     },
     "refund": {
       "title": "Refund Policy",
-      "description": "Read the AI-Website Refund Policy for details on cancellations, billing errors, and non-refundable purchases.",
+      "description": "Cancellations, billing errors, and refund rules.",
       "lastUpdated": "Last updated: {date}"
     },
-    "disclaimer": "This is a standard template and does not constitute legal advice. You should have these documents reviewed by a qualified attorney for your jurisdiction."
+    "disclaimer": "This template is not legal advice. Have it reviewed by a qualified attorney."
   },
   "loginSection": {
     "loginSubtitle": "Sign in to access your workspace",
@@ -211,6 +209,8 @@
     "emailLabel": "Email",
     "passwordLabel": "Password",
     "confirmPasswordLabel": "Confirm password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "pleaseWait": "Please wait…",
     "signIn": "Sign In",
     "createAccount": "Create account",
@@ -406,7 +406,7 @@
     "dismiss": "Dismiss",
     "overline": "Starter Kits",
     "heading": "Templates",
-    "subheading": "Real websites you can clone locally or open in the AI builder. Pick an industry and start building.",
+    "subheading": "Clone a starter locally or open it in the AI builder.",
     "availableBadge": "{count, plural, one {# template available} other {# templates available}}",
     "inSectorBadge": "{count, plural, one {# template in this sector} other {# templates in this sector}}",
     "allSectors": "All sectors",
@@ -424,64 +424,72 @@
   "templateSectors": {
     "saas": {
       "name": "B2B SaaS",
-      "description": "Dashboards, billing portals, and internal tools for recurring-revenue products."
+      "description": "Dashboards, billing portals, and internal tools."
     },
     "ecommerce": {
       "name": "E-commerce",
-      "description": "Storefronts, catalog UX, checkout flows, and merchant admin panels."
+      "description": "Storefronts, checkout flows, and merchant admin."
     },
     "fintech": {
       "name": "Fintech",
-      "description": "Wallets, spend insights, compliance-minded flows, and secure account areas."
+      "description": "Wallets, spend insights, and secure account areas."
     },
     "healthcare": {
       "name": "Healthcare",
-      "description": "Patient-friendly scheduling, intake forms, and clinician dashboards."
+      "description": "Scheduling, intake forms, and clinician dashboards."
     },
     "fitness": {
       "name": "Fitness & wellness",
-      "description": "Coaching sites, class bookings, habit trackers, and member portals."
+      "description": "Coaching sites, class bookings, and member portals."
     },
     "education": {
       "name": "Education",
-      "description": "Course portals, cohort landing pages, and lightweight LMS-style UIs."
+      "description": "Course portals and lightweight LMS UIs."
     },
     "real-estate": {
       "name": "Real estate",
-      "description": "Listing galleries, agent profiles, and lead capture for property seekers."
+      "description": "Listings, agent profiles, and lead capture."
     },
     "creative": {
       "name": "Creative & agencies",
-      "description": "Portfolio sites, case-study layouts, and pitch decks as web experiences."
+      "description": "Portfolios, case studies, and pitch pages."
     },
     "hospitality": {
       "name": "Hospitality & food",
-      "description": "Restaurants, cafés, hotels, reservations, and guest-facing menus."
+      "description": "Restaurants, hotels, reservations, and menus."
     },
     "travel": {
       "name": "Travel & tourism",
-      "description": "Itineraries, booking flows, destination guides, and tour operators."
+      "description": "Itineraries, booking flows, and destination guides."
     },
     "hr-recruiting": {
       "name": "HR & recruiting",
-      "description": "Job boards, applicant tracking, candidate profiles, and interview scheduling."
+      "description": "Job boards, applicant tracking, and scheduling."
     },
     "legal": {
       "name": "Legal & compliance",
-      "description": "Law firm sites, intake forms, practice areas, and secure client portals."
+      "description": "Law firm sites, intake forms, and client portals."
     },
     "nonprofit": {
       "name": "Non-profit & impact",
-      "description": "Donations, campaigns, volunteer sign-ups, and impact storytelling."
+      "description": "Donations, campaigns, and volunteer sign-ups."
     },
     "media": {
       "name": "Media & entertainment",
-      "description": "Streaming hubs, podcasts, event calendars, and fan communities."
+      "description": "Streaming hubs, podcasts, and event calendars."
     },
     "manufacturing": {
       "name": "Manufacturing & logistics",
-      "description": "Inventory, supply-chain visibility, fleet dashboards, and warehouse ops."
+      "description": "Inventory, supply-chain, and fleet dashboards."
     }
+  },
+  "ongoingGenerations": {
+    "title": "Ongoing generations",
+    "generating": "Generating",
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "confirmCancel": "Cancel this generation? The project will stop and cannot be resumed.",
+    "untitled": "Untitled generation"
   },
   "projects": {
     "title": "Your Projects",
@@ -495,14 +503,14 @@
     "tabLive": "Live",
     "tabDraft": "Draft",
     "emptyTitle": "No saved projects yet",
-    "emptyDescription": "Generate an app and save it to Supabase. Your projects will appear here.",
+    "emptyDescription": "Generate an app and save it — it will appear here.",
     "emptyCta": "Start building",
     "noLiveTitle": "No deployed projects",
-    "noLiveDescription": "Projects you deploy to Vercel will show here.",
+    "noLiveDescription": "Deployed projects will show here.",
     "noDraftTitle": "No draft projects",
     "noDraftDescription": "All your projects are currently deployed.",
     "notDeployedTitle": "Not deployed yet",
-    "notDeployedDescription": "Open this project to deploy it to Vercel",
+    "notDeployedDescription": "Open this project to deploy it.",
     "liveBadge": "Live",
     "untitledProject": "Untitled project",
     "open": "Open",

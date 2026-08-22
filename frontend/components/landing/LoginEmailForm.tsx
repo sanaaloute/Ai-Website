@@ -1,6 +1,7 @@
 "use client";
 
-import { Mail, Lock, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { Mail, Lock, Loader2, Eye, EyeOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { usePasswordReset } from "@/hooks/usePasswordReset";
 
@@ -33,6 +34,8 @@ export default function LoginEmailForm({
 }: LoginEmailFormProps) {
   const t = useTranslations("loginForm");
   const { loading: resetLoading, sent: resetSent, reset } = usePasswordReset();
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const canSubmit =
     !loading &&
@@ -78,12 +81,20 @@ export default function LoginEmailForm({
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
             />
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-white/10 bg-background/60 py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-primary/50"
+              className="w-full rounded-xl border border-white/10 bg-background/60 py-2.5 pl-9 pr-10 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-primary/50"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? t("hidePassword") : t("showPassword")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 transition hover:text-white"
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
           </div>
         </div>
       )}
@@ -99,12 +110,20 @@ export default function LoginEmailForm({
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
             />
             <input
-              type="password"
+              type={showConfirmPassword ? "text" : "password"}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-white/10 bg-background/60 py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-primary/50"
+              className="w-full rounded-xl border border-white/10 bg-background/60 py-2.5 pl-9 pr-10 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-primary/50"
             />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((v) => !v)}
+              aria-label={showConfirmPassword ? t("hidePassword") : t("showPassword")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 transition hover:text-white"
+            >
+              {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
           </div>
         </div>
       )}

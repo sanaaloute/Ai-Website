@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
+import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, LogIn, User } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -44,8 +45,6 @@ export default function Navbar({ compact = false }: { compact?: boolean }) {
   };
 
   const navSize = compact ? "text-xs" : "text-sm";
-  const brandMark = compact ? "text-xs" : "text-base";
-  const radius = compact ? "rounded-md" : "rounded-xl";
 
   return (
     <>
@@ -61,11 +60,14 @@ export default function Navbar({ compact = false }: { compact?: boolean }) {
             className="flex w-full items-center justify-between gap-3"
           >
             <Link href="/" className="flex min-w-0 flex-shrink-0 items-center gap-2.5">
-              <div
-                className={`flex h-8 w-8 flex-shrink-0 items-center justify-center bg-primary text-white ${radius}`}
-              >
-                <span className={`${brandMark} font-semibold`}>AW</span>
-              </div>
+              <Image
+                src="/logo-mark.png"
+                alt=""
+                width={32}
+                height={32}
+                className="h-8 w-8 flex-shrink-0"
+                priority
+              />
               <span className={`block truncate font-semibold text-white ${navSize}`}>
                 {t("brandName")}
               </span>

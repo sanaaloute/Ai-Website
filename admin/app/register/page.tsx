@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Heart, Lock, Mail, User, KeyRound, Eye, EyeOff } from "lucide-react";
+import { Lock, Mail, User, KeyRound, Eye, EyeOff } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,9 +75,7 @@ export default function RegisterPage() {
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-md text-center space-y-6"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-cyan to-purple shadow-glow-cyan mx-auto">
-            <Heart className="h-6 w-6 text-white" />
-          </div>
+          <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14 mx-auto" priority />
           <h1 className="text-2xl font-bold tracking-tight text-white">
             {t("register.successTitle")}
           </h1>
@@ -99,9 +98,7 @@ export default function RegisterPage() {
         className="w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-cyan to-purple shadow-glow-cyan">
-            <Heart className="h-6 w-6 text-white" />
-          </div>
+          <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14" priority />
           <h1 className="text-2xl font-bold tracking-tight text-white">
             {t("register.title")}
           </h1>

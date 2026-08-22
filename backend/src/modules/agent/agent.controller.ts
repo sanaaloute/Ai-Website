@@ -132,6 +132,18 @@ export class AgentController {
     return { success: true, job };
   }
 
+  /**
+   * Lists every non-terminal generation job owned by the caller (any sandbox),
+   * so a frontend that lost its tab/session can rediscover in-flight
+   * generations and offer to re-attach to them.
+   */
+  @Get('agent-jobs/ongoing')
+  @UseGuards(AuthGuard)
+  async getOngoingAgentJobs(@CurrentUser() user: User) {
+    const jobs = await this.agentJobService.findActiveJobsForUser(user.id);
+    return { success: true, jobs };
+  }
+
   @Post('agent-stream')
   @UseGuards(AuthGuard, AgentStreamRateLimitGuard, SandboxOwnershipGuard)
   async agentStream(

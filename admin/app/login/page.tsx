@@ -4,7 +4,8 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, Lock, Mail, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { Lock, Mail, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -95,9 +96,7 @@ function LoginForm() {
         className="w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-cyan to-purple shadow-glow-cyan">
-            <Heart className="h-6 w-6 text-white" />
-          </div>
+          <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14" priority />
           <h1 className="text-2xl font-bold tracking-tight text-white">
             {t("login.title")}
           </h1>

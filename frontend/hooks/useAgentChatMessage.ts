@@ -120,16 +120,18 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
       // Map agent state to generation progress
       const todoMap: Record<string, string> = {
         analyzing: 'Analyzing',
+        designing: 'Designing',
         planning: 'Planning',
         executing: 'Writing code',
         reviewing: 'Reviewing',
         debugging: 'Fixing issues',
+        installing: 'Building preview',
         finalizing: 'Building preview',
         done: 'Building preview',
         error: 'Error',
       };
 
-      const activeTodo = todoMap[state.status] || 'Analyzing';
+      const activeTodo = todoMap[state.status];
 
       setGenerationProgress((prev) => {
         // Use streamed todos from the agent if available, otherwise fall back to stage-based labels.
@@ -142,14 +144,17 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
               status: isDone ? 'completed' : t.status,
             }))
           : (() => {
-              const todoLabels = ['Analyzing', 'Planning', 'Writing code', 'Reviewing', 'Building preview'];
-              const activeIndex = todoLabels.indexOf(activeTodo);
-              return state.status === 'error'
-                ? prev.todoList
-                : todoLabels.map((label, i) => ({
-                    label,
-                    done: i < activeIndex || (state.status === 'done' && i < todoLabels.length),
-                  }));
+              const todoLabels = ['Analyzing', 'Designing', 'Planning', 'Writing code', 'Reviewing', 'Building preview'];
+              if (state.status === 'error') return prev.todoList;
+              const mappedIndex = activeTodo ? todoLabels.indexOf(activeTodo) : -1;
+              // Transient/unknown statuses (e.g. 'retrying') must not snap the
+              // display back to 'Analyzing' — keep the current step.
+              const prevIndex = prev.todoList.findIndex((t) => !t.done);
+              const activeIndex = mappedIndex >= 0 ? mappedIndex : prevIndex >= 0 ? prevIndex : 0;
+              return todoLabels.map((label, i) => ({
+                label,
+                done: i < activeIndex || (state.status === 'done' && i < todoLabels.length),
+              }));
             })();
 
         // Calculate estimated percent based on real progress when possible.
@@ -158,8 +163,9 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
         // coarse stage mapping.
         const stagePercent: Record<string, number> = {
           analyzing: 10,
+          designing: 15,
           planning: 20,
-          installing: 30,
+          installing: 90,
           executing: 50,
           reviewing: 75,
           debugging: 80,
@@ -354,6 +360,7 @@ export function useAgentChatMessage(deps: AgentChatMessageDeps) {
           estimatedPercent: 3,
           todoList: [
             { label: 'Analyzing', done: false },
+            { label: 'Designing', done: false },
             { label: 'Planning', done: false },
             { label: 'Writing code', done: false },
             { label: 'Reviewing', done: false },

@@ -19,6 +19,7 @@ import { DatabaseSeederService } from './services/database-seeder.service';
 import { AgentMcpToolService } from './services/agent-mcp-tool.service';
 import { agentTokenBudget, getAccumulatedUsage } from './services/token-budget';
 import { trimStateForPrompt } from './services/context-trimmer';
+import { mapNodeToStatus, nodeStartMessage } from './utils/node-status';
 import { coordinatorNode } from './nodes/coordinator.node';
 import { analyzerNode } from './nodes/analyzer.node';
 import { templateSelectorNode } from './nodes/template-selector.node';
@@ -157,6 +158,22 @@ function wrapNode(name: string, fn: NodeFunction) {
         }
       }
     }
+
+    // Announce the node start so the frontend progress advances in realtime.
+    // The completion-based status event (agent.service, `updates` stream) only
+    // fires after the node's LLM/tool work is done — which can be minutes.
+    // This goes through deps.emit → Redis pub/sub → SSE subscribers; it is not
+    // yielded by the generator, so the processor's per-stage stats (driven by
+    // yielded completion events) are unaffected. `phase: 'start'` marks it for
+    // any consumer that cares.
+    await nodeDeps.emit({
+      type: 'status',
+      data: {
+        status: mapNodeToStatus(name),
+        message: nodeStartMessage(name),
+        phase: 'start',
+      },
+    });
 
     // Retry policy: if an agent node throws or reports a failed status
     // (returns an `error` field), retry up to maxAttempts times with a

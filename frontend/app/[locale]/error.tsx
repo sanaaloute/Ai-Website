@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function LocaleError({
   error,
@@ -10,9 +10,18 @@ export default function LocaleError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // If the crash happened on the generation workspace mid-run, offer a way
+  // straight back: the generation keeps running server-side, and reloading
+  // the same URL re-attaches to its live stream.
+  const [generationUrl, setGenerationUrl] = useState<string | null>(null);
+
   useEffect(() => {
-    // Log the error so it is visible in the browser console.
     console.error('[LocaleError]', error);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('sandbox')) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads window.location, only available post-mount
+      setGenerationUrl(window.location.pathname + window.location.search);
+    }
   }, [error]);
 
   return (
@@ -29,6 +38,14 @@ export default function LocaleError({
         >
           Try again
         </button>
+        {generationUrl && (
+          <a
+            href={generationUrl}
+            className="rounded-xl bg-gradient-to-r from-primary via-primary-soft to-primary-accent px-4 py-2 text-sm font-semibold text-white shadow-soft-glow transition hover:opacity-95"
+          >
+            Return to generation
+          </a>
+        )}
         <Link
           href="/"
           className="rounded-xl border border-white/15 bg-background-soft/80 px-4 py-2 text-sm font-medium text-zinc-200 transition hover:border-glow-cyan/70 hover:text-white"

@@ -4,7 +4,8 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Heart, Lock, ArrowLeft } from "lucide-react";
+import { Lock, ArrowLeft } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,9 +57,7 @@ function ResetPasswordForm() {
   if (success) {
     return (
       <div className="text-center space-y-6">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-cyan to-purple shadow-glow-cyan mx-auto">
-          <Heart className="h-6 w-6 text-white" />
-        </div>
+        <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14 mx-auto" priority />
         <h1 className="text-2xl font-bold tracking-tight text-white">
           {t("resetPassword.successTitle")}
         </h1>
@@ -75,9 +74,7 @@ function ResetPasswordForm() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-cyan to-purple shadow-glow-cyan">
-          <Heart className="h-6 w-6 text-white" />
-        </div>
+        <Image src="/logo-mark.png" alt="" width={56} height={56} className="h-14 w-14" priority />
         <h1 className="text-2xl font-bold tracking-tight text-white">
           {t("resetPassword.title")}
         </h1>

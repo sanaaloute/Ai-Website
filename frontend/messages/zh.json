@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "AI-Website — AI 应用构建器",
-    "description": "AI-Website 是一个 AI 应用构建器，可以在几秒钟内将想法转化为全栈 Web 应用程序。"
+    "description": "一个提示词,生成完整网站。"
   },
   "navbar": {
     "brandName": "AI-Website",
@@ -21,10 +21,8 @@
     "download": "Download"
   },
   "homePageTitle": {
-    "rotating1": "通过一句话提示构建完整网站。",
-    "rotating2": "描述您的想法，AI 完成其余工作。",
-    "rotating3": "无需苦劳即可发布。",
-    "rotating4": "你的下一个创业从这里开始。"
+    "title": "一个提示词,构建你的网站。",
+    "subtitle": "描述你的想法 —— AI 负责设计、编码和上线。"
   },
   "promptInput": {
     "placeholder": "例如：\"构建一个用于跟踪 MRR、流失和增长的 SaaS 仪表板。\"",
@@ -37,26 +35,26 @@
   "howItWorks": {
     "overline": "工作原理",
     "heading": "从提示到生产只需三步。",
-    "subheading": "AI-Website 将先进的 AI 编排引擎封装在开发者优先的工作流中。你拥有代码；AI-Website 处理底层工作。",
+    "subheading": "代码归你所有 —— 基础设施交给我们。",
     "step1": {
       "label": "01",
       "title": "描述你的想法",
-      "body": "用自然语言书写。包括产品、受众和约束条件——就像向资深工程师介绍需求一样。"
+      "body": "用自然语言描述产品、受众和约束。"
     },
     "step2": {
       "label": "02",
       "title": "AI 生成一切",
-      "body": "AI-Website 将 UI、API、数据模型、认证和部署组合成一个连贯的 Next.js 项目。"
+      "body": "UI、API、数据、认证和部署,组合成一个项目。"
     },
     "step3": {
       "label": "03",
       "title": "编辑与部署",
-      "body": "检查生成的代码，调整任何你喜欢的地方，然后部署到 AI-Website Cloud 或你自己的基础设施。"
+      "body": "调整代码,然后部署到我们的云或你自己的环境。"
     }
   },
   "pricing": {
     "overline": "价格方案",
-    "subheading": "免费开始，准备发布时再升级。无隐藏费用，随时取消。",
+    "subheading": "免费开始,准备好再升级。",
     "monthly": "按月付费",
     "yearly": "按年付费",
     "yearlyBadge": "省 1 个月",
@@ -73,7 +71,7 @@
     "plans": {
       "trial": {
         "name": "试用版",
-        "description": "使用免费额度体验建站。",
+        "description": "免费试用构建器。",
         "cta": "免费开始",
         "features": [
           "3 次生成",
@@ -85,7 +83,7 @@
       },
       "basic": {
         "name": "基础版",
-        "description": "适合每月构建几个网站的爱好者。",
+        "description": "适合个人项目。",
         "cta": "选择基础版",
         "features": [
           "每月 10 次生成",
@@ -99,7 +97,7 @@
       },
       "standard": {
         "name": "标准版",
-        "description": "适合发布生产级应用的开发者。",
+        "description": "适合发布生产应用。",
         "cta": "选择标准版",
         "features": [
           "每月 50 次生成",
@@ -114,7 +112,7 @@
       },
       "pro": {
         "name": "专业版",
-        "description": "无限创作，完整部署能力。",
+        "description": "无限创建,完整部署能力。",
         "cta": "选择专业版",
         "features": [
           "无限次生成",
@@ -136,7 +134,7 @@
   "contact": {
     "overline": "联系我们",
     "heading": "保持联系",
-    "subheading": "有问题、反馈或合作意向？我们很乐意听到你的声音。",
+    "subheading": "期待你的来信。",
     "emailLabel": "发送邮件",
     "emailValue": "elsone121617@outlook.com",
     "responseTime": "我们通常会在一个工作日内回复。",
@@ -146,7 +144,7 @@
   "download": {
     "overline": "桌面应用",
     "heading": "SoftChat — 桌面端 AI 应用构建器",
-    "description": "在本地机器上通过安全模型连接生成应用。下载、安装并从桌面开始构建。",
+    "description": "在本地通过安全的模型连接生成应用。",
     "windows": "下载 Windows 版",
     "windowsDesc": "安装程序和便携版",
     "linux": "下载 Linux 版",
@@ -193,6 +191,8 @@
     "emailLabel": "邮箱",
     "passwordLabel": "密码",
     "confirmPasswordLabel": "确认密码",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
     "pleaseWait": "请稍候…",
     "signIn": "登录",
     "createAccount": "创建账户",
@@ -388,7 +388,7 @@
     "dismiss": "关闭",
     "overline": "入门套件",
     "heading": "模板",
-    "subheading": "可直接克隆到本地或在 AI 构建器中打开的真实网站。选择一个行业，开始构建。",
+    "subheading": "本地克隆模板,或在 AI 构建器中打开。",
     "availableBadge": "{count, plural, other {共 # 个模板可用}}",
     "inSectorBadge": "{count, plural, other {该行业共 # 个模板}}",
     "allSectors": "所有行业",
@@ -406,64 +406,72 @@
   "templateSectors": {
     "saas": {
       "name": "B2B SaaS",
-      "description": "面向经常性收入产品的仪表板、账单门户和内部工具。"
+      "description": "仪表盘、计费门户和内部工具。"
     },
     "ecommerce": {
       "name": "电子商务",
-      "description": "店面、目录体验、结账流程和商家管理面板。"
+      "description": "商城、结账流程和商家后台。"
     },
     "fintech": {
       "name": "金融科技",
-      "description": "钱包、支出洞察、注重合规的流程和安全的账户区域。"
+      "description": "钱包、消费分析和安全账户区。"
     },
     "healthcare": {
       "name": "医疗健康",
-      "description": "方便患者的预约安排、接诊表单和临床医生仪表板。"
+      "description": "预约、登记表和临床仪表盘。"
     },
     "fitness": {
       "name": "健身与健康",
-      "description": "教练网站、课程预订、习惯追踪器和会员门户。"
+      "description": "教练网站、课程预约和会员门户。"
     },
     "education": {
       "name": "教育",
-      "description": "课程门户、班级落地页和轻量级 LMS 风格界面。"
+      "description": "课程门户和轻量级 LMS。"
     },
     "real-estate": {
       "name": "房地产",
-      "description": "房源图库、经纪人资料页和面向购房者的线索收集。"
+      "description": "房源展示、经纪人主页和线索收集。"
     },
     "creative": {
       "name": "创意与代理",
-      "description": "作品集网站、案例研究版式和以网页体验呈现的推介内容。"
+      "description": "作品集、案例研究和推介页面。"
     },
     "hospitality": {
       "name": "酒店与餐饮",
-      "description": "餐厅、咖啡馆、酒店、预订和面向客人的菜单。"
+      "description": "餐厅、酒店、预订和菜单。"
     },
     "travel": {
       "name": "旅游",
-      "description": "行程、预订流程、目的地指南和旅行社。"
+      "description": "行程、预订流程和目的地指南。"
     },
     "hr-recruiting": {
       "name": "人力资源与招聘",
-      "description": "招聘看板、求职者跟踪、候选人资料和面试安排。"
+      "description": "招聘看板、候选人跟踪和面试安排。"
     },
     "legal": {
       "name": "法律与合规",
-      "description": "律师事务所网站、接待表单、业务领域和安全的客户门户。"
+      "description": "律所网站、登记表和客户门户。"
     },
     "nonprofit": {
       "name": "非营利与公益",
-      "description": "捐赠、活动、志愿者报名和影响力故事。"
+      "description": "捐赠、活动和志愿者报名。"
     },
     "media": {
       "name": "媒体与娱乐",
-      "description": "流媒体中心、播客、活动日历和粉丝社区。"
+      "description": "流媒体、播客和活动日历。"
     },
     "manufacturing": {
       "name": "制造与物流",
-      "description": "库存、供应链可视化、车队仪表板和仓储运营。"
+      "description": "库存、供应链和车队仪表盘。"
     }
+  },
+  "ongoingGenerations": {
+    "title": "正在生成的项目",
+    "generating": "生成中",
+    "continue": "继续",
+    "cancel": "取消",
+    "confirmCancel": "确定要取消此生成吗？项目将停止且无法恢复。",
+    "untitled": "未命名生成"
   },
   "projects": {
     "title": "你的项目",
@@ -477,14 +485,14 @@
     "tabLive": "已上线",
     "tabDraft": "草稿",
     "emptyTitle": "还没有保存的项目",
-    "emptyDescription": "生成一个应用并保存到 Supabase，你的项目会显示在这里。",
+    "emptyDescription": "生成并保存一个应用,它就会显示在这里。",
     "emptyCta": "开始构建",
     "noLiveTitle": "没有已部署的项目",
-    "noLiveDescription": "你部署到 Vercel 的项目会显示在这里。",
+    "noLiveDescription": "已部署的项目会显示在这里。",
     "noDraftTitle": "没有草稿项目",
     "noDraftDescription": "你所有的项目都已部署。",
     "notDeployedTitle": "尚未部署",
-    "notDeployedDescription": "打开此项目以将其部署到 Vercel",
+    "notDeployedDescription": "打开此项目即可部署。",
     "liveBadge": "已上线",
     "untitledProject": "未命名项目",
     "open": "打开",
@@ -725,19 +733,19 @@
   "legal": {
     "terms": {
       "title": "Terms of Service",
-      "description": "阅读 AI-Website 服务条款，了解可接受使用、付款、订阅和知识产权等相关规定。",
+      "description": "规范 AI-Website 使用的条款。",
       "lastUpdated": "Last updated: {date}"
     },
     "privacy": {
       "title": "Privacy Policy",
-      "description": "阅读 AI-Website 隐私政策，了解我们如何收集、使用和保护您的个人信息。",
+      "description": "我们如何收集、使用和保护你的数据。",
       "lastUpdated": "Last updated: {date}"
     },
     "refund": {
       "title": "Refund Policy",
-      "description": "阅读 AI-Website 退款政策，了解取消订阅、账单错误和不可退款购买的相关说明。",
+      "description": "取消、账单错误和退款规则。",
       "lastUpdated": "Last updated: {date}"
     },
-    "disclaimer": "This is a standard template and does not constitute legal advice. You should have these documents reviewed by a qualified attorney for your jurisdiction."
+    "disclaimer": "本模板不构成法律意见,请由合格律师审核。"
   }
 }

@@ -31,8 +31,15 @@ cd "$ROOT"
 source "$ROOT/scripts/lib.sh"
 
 OPENHOST_DIR="$ROOT/openhost"
-DATA_DIR="${OPENHOST_DATA_DIR:-/data/openhost}"
+# Data dir: shell env wins, then the repo .env, then the Linux default.
+# macOS cannot create /data (read-only system volume), so set
+# OPENHOST_DATA_DIR in the repo .env there (e.g. /Users/<you>/openhost-data).
+DATA_DIR="${OPENHOST_DATA_DIR:-$(env_from_file OPENHOST_DATA_DIR || true)}"
+DATA_DIR="${DATA_DIR:-/data/openhost}"
 ENV_FILE="$DATA_DIR/source/.env"
+
+# Portable in-place sed: GNU (-i) vs BSD/macOS (-i '').
+if sed --version >/dev/null 2>&1; then SED_I=(-i); else SED_I=(-i ''); fi
 # Host ports: shell env wins, then the repo .env, then defaults chosen to avoid
 # the commonly taken 8000/8080/8001 range (host nginx owns 80/443).
 APP_PORT="${OPENHOST_APP_PORT:-$(env_from_file OPENHOST_APP_PORT || true)}"          # OpenHost dashboard/API
@@ -61,7 +68,7 @@ if ! as_root true; then
     sudo bash scripts/openhost-bootstrap.sh
   or perform the privileged steps manually:
     sudo mkdir -p $DATA_DIR/{source,ssh/keys,ssh/mux,applications,databases,backups,services,proxy/dynamic,sentinel,logs}
-    sudo chown -R 9999:root $DATA_DIR && sudo chmod -R 700 $DATA_DIR
+    sudo chown -R 9999:0 $DATA_DIR && sudo chmod -R 700 $DATA_DIR
 MSG
   exit 1
 fi
@@ -69,7 +76,7 @@ fi
 # ── a) data directories (UID 9999 = the in-container www-data user) ─────────
 log "Preparing $DATA_DIR (owned by UID 9999)..."
 as_root mkdir -p "$DATA_DIR"/{source,ssh/keys,ssh/mux,applications,databases,backups,services,proxy/dynamic,sentinel,logs}
-as_root chown -R 9999:root "$DATA_DIR"
+as_root chown -R 9999:0 "$DATA_DIR"
 as_root chmod -R 700 "$DATA_DIR"
 ok "Data directories ready."
 
@@ -80,7 +87,7 @@ ok "Data directories ready."
 env_set() {
   local key="$1" value="$2"
   if as_root grep -q "^${key}=" "$ENV_FILE"; then
-    as_root sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
+    as_root sed "${SED_I[@]}" "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
   else
     printf '%s=%s\n' "$key" "$value" | as_root tee -a "$ENV_FILE" >/dev/null
   fi
@@ -91,7 +98,7 @@ env_set() {
 env_fill_if_empty() {
   local key="$1" value="$2"
   if as_root grep -q "^${key}=$" "$ENV_FILE"; then
-    as_root sed -i "s|^${key}=$|${key}=${value}|" "$ENV_FILE"
+    as_root sed "${SED_I[@]}" "s|^${key}=$|${key}=${value}|" "$ENV_FILE"
   elif ! as_root grep -q "^${key}=" "$ENV_FILE"; then
     printf '%s=%s\n' "$key" "$value" | as_root tee -a "$ENV_FILE" >/dev/null
   fi
@@ -122,7 +129,7 @@ PUSHER_PORT=6001
 PUSHER_SCHEME=http
 EOF
   fi
-  as_root chown 9999:root "$ENV_FILE"
+  as_root chown 9999:0 "$ENV_FILE"
   as_root chmod 600 "$ENV_FILE"
   ok "Created $ENV_FILE."
 else
@@ -156,7 +163,11 @@ env_set "APP_PORT" "$APP_PORT"
 env_set "PROXY_HTTP_PORT" "$PROXY_HTTP_PORT"
 env_set "PROXY_HTTPS_PORT" "$PROXY_HTTPS_PORT"
 env_set "PROXY_DASHBOARD_PORT" "$PROXY_DASHBOARD_PORT"
-ok "OpenHost .env ready (proxy ${PROXY_HTTP_PORT}/${PROXY_HTTPS_PORT}/${PROXY_DASHBOARD_PORT}, app port ${APP_PORT})."
+# Record the data dir so docker-compose.prod.yml's ${OPENHOST_DATA_DIR} volume
+# sources resolve on any host (and future manual compose runs stay consistent).
+env_set "OPENHOST_DATA_DIR" "$DATA_DIR"
+export OPENHOST_DATA_DIR="$DATA_DIR"
+ok "OpenHost .env ready (proxy ${PROXY_HTTP_PORT}/${PROXY_HTTPS_PORT}/${PROXY_DASHBOARD_PORT}, app port ${APP_PORT}, data ${DATA_DIR})."
 
 # ── c) shared docker network ─────────────────────────────────────────────────
 if docker network inspect openhost >/dev/null 2>&1; then
@@ -181,15 +192,20 @@ else
   as_root ssh-keygen -t ed25519 -a 100 -f "$SSH_KEY" -q -N "" -C openhost
   as_root chown 9999 "$SSH_KEY"
   # Install the pubkey into the HOST root's authorized_keys (dedupe by the
-  # 'openhost' comment, then drop the .pub like install.sh does).
-  as_root mkdir -p /root/.ssh
-  as_root chmod 700 /root/.ssh
-  as_root touch /root/.ssh/authorized_keys
-  as_root chmod 600 /root/.ssh/authorized_keys
-  as_root sed -i "/openhost/d" /root/.ssh/authorized_keys
-  as_root bash -c "cat '$SSH_KEY.pub' >> /root/.ssh/authorized_keys"
-  as_root rm -f "$SSH_KEY.pub"
-  ok "SSH key installed into /root/.ssh/authorized_keys (host sshd must allow root pubkey auth)."
+  # 'openhost' comment, then drop the .pub like install.sh does). Linux only —
+  # macOS has no /root and a read-only system volume, so skip with guidance.
+  if as_root mkdir -p /root/.ssh 2>/dev/null; then
+    as_root chmod 700 /root/.ssh
+    as_root touch /root/.ssh/authorized_keys
+    as_root chmod 600 /root/.ssh/authorized_keys
+    as_root sed "${SED_I[@]}" "/openhost/d" /root/.ssh/authorized_keys
+    as_root bash -c "cat '$SSH_KEY.pub' >> /root/.ssh/authorized_keys"
+    as_root rm -f "$SSH_KEY.pub"
+    ok "SSH key installed into /root/.ssh/authorized_keys (host sshd must allow root pubkey auth)."
+  else
+    warn "No /root on this host (macOS) — host root SSH install skipped."
+    warn "For localhost tenant deployments, add $SSH_KEY.pub to the deploy user's ~/.ssh/authorized_keys and enable Remote Login."
+  fi
 fi
 
 # ── e) build images + start the OpenHost stack ───────────────────────────────
@@ -216,7 +232,16 @@ prefetch_soketi_base() {
   for candidate in "${mirrors[@]}"; do
     log "Pulling soketi base from $candidate ..."
     # Cap each attempt: a stalled registry can otherwise hang for hours.
-    if timeout "${SOKETI_PULL_TIMEOUT:-300}" docker pull "$candidate"; then
+    # timeout(1) is GNU coreutils — absent on macOS (unless gtimeout is installed).
+    local pull_rc=0
+    if command -v timeout >/dev/null 2>&1; then
+      timeout "${SOKETI_PULL_TIMEOUT:-300}" docker pull "$candidate" || pull_rc=$?
+    elif command -v gtimeout >/dev/null 2>&1; then
+      gtimeout "${SOKETI_PULL_TIMEOUT:-300}" docker pull "$candidate" || pull_rc=$?
+    else
+      docker pull "$candidate" || pull_rc=$?
+    fi
+    if [[ $pull_rc -eq 0 ]]; then
       [[ "$candidate" != "$img" ]] && docker tag "$candidate" "$img"
       ok "soketi base image ready ($img)."
       return 0
@@ -264,7 +289,7 @@ upsert_root_env() {
   local key="$1" value="$2"
   touch "$ROOT/.env"
   if grep -q "^${key}=" "$ROOT/.env"; then
-    sed -i "s|^${key}=.*|${key}=${value}|" "$ROOT/.env"
+    sed "${SED_I[@]}" "s|^${key}=.*|${key}=${value}|" "$ROOT/.env"
   else
     printf '%s=%s\n' "$key" "$value" >>"$ROOT/.env"
   fi

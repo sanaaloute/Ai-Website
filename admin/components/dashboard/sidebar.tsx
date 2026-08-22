@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -11,7 +12,6 @@ import {
   ScrollText,
   ChevronLeft,
   ChevronRight,
-  Heart,
   User,
   Settings,
   Activity,
@@ -58,9 +58,7 @@ export function Sidebar() {
     >
       {/* Logo */}
       <div className="flex h-16 items-center gap-3 px-5">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan to-purple shadow-glow-cyan">
-          <Heart className="h-5 w-5 text-white" />
-        </div>
+        <Image src="/logo-mark.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0" priority />
         {!collapsed && (
           <motion.span
             initial={{ opacity: 0 }}

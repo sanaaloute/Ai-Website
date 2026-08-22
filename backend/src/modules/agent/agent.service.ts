@@ -7,6 +7,7 @@ import { AgentState, AgentEvent, MAX_REVIEW_RETRIES } from './state';
 import { PromptContent } from '@/types';
 import { env } from '@/config/env';
 import { buildAgentGraph, GraphDependencies } from './graph';
+import { mapNodeToStatus } from './utils/node-status';
 import { PromptLoaderService } from './services/prompt-loader.service';
 import { ModelResolverService } from './services/model-resolver.service';
 import { TemplateService } from './services/template.service';
@@ -384,30 +385,4 @@ function parseUpdateChunk(chunk: unknown): {
   const nodeName = keys[0];
   const update = (payload[nodeName] as Partial<AgentState>) ?? {};
   return { nodeName, update };
-}
-
-function mapNodeToStatus(nodeName: string): string {
-  switch (nodeName) {
-    case 'coordinator':
-    case 'analyzer':
-    case 'template_selector':
-      return 'analyzing';
-    case 'planner':
-    case 'pre_flight_validator':
-      return 'planning';
-    case 'executor':
-    case 'file_state_tracker':
-    case 'answer_generator':
-      return 'executing';
-    case 'reviewer':
-    case 'verification':
-      return 'reviewing';
-    case 'debugger':
-    case 'increment_retry':
-      return 'debugging';
-    case 'finalize':
-      return 'finalizing';
-    default:
-      return nodeName;
-  }
 }

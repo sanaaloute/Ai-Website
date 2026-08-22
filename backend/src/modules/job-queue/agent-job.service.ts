@@ -3,7 +3,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, Job } from 'bullmq';
 import { RedisService } from '@/lib/redis.service';
 import { AgentEvent } from '@/modules/agent/state';
-import { PromptContent } from '@/types';
+import { PromptContent, promptToString } from '@/types';
 
 export const AGENT_JOB_QUEUE = 'agent-jobs';
 export const AGENT_JOB_EVENT_CHANNEL = (jobId: string) => `agent:job:${jobId}:events`;
@@ -109,6 +109,49 @@ export class AgentJobService {
       }
     }
     return null;
+  }
+
+  /**
+   * Lists every non-terminal job owned by a user, across all sandboxes, so a
+   * frontend that lost its tab/session (closed browser, crash, network drop)
+   * can rediscover its in-flight generations and re-attach to them.
+   */
+  async findActiveJobsForUser(userId: string): Promise<
+    Array<{
+      id: string;
+      sandboxId: string;
+      projectId?: string;
+      state: string;
+      startedAt: number;
+      promptSnippet: string;
+    }>
+  > {
+    const seen = new Set<string>();
+    const result: Array<{
+      id: string;
+      sandboxId: string;
+      projectId?: string;
+      state: string;
+      startedAt: number;
+      promptSnippet: string;
+    }> = [];
+    for (const state of ['active', 'prioritized', 'waiting', 'delayed'] as const) {
+      const jobs = await this.agentQueue.getJobs([state], 0, 99, false);
+      for (const job of jobs) {
+        if (job.data.userId !== userId || !job.id || seen.has(job.id)) continue;
+        seen.add(job.id);
+        const promptText = job.data.prompt ? promptToString(job.data.prompt) : '';
+        result.push({
+          id: job.id,
+          sandboxId: job.data.sandboxId,
+          projectId: job.data.projectId,
+          state: await job.getState(),
+          startedAt: job.timestamp,
+          promptSnippet: promptText.slice(0, 140),
+        });
+      }
+    }
+    return result.sort((a, b) => b.startedAt - a.startedAt);
   }
 
   /**

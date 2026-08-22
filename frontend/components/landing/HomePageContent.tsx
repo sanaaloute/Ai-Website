@@ -2,6 +2,7 @@ import Navbar from "@/components/landing/Navbar";
 import PromptInput from "@/components/landing/PromptInput";
 import Footer from "@/components/landing/Footer";
 import HomePageTitle from "@/components/landing/HomePageTitle";
+import OngoingGenerations from "@/components/landing/OngoingGenerations";
 
 export default function HomePageContent() {
   return (
@@ -24,6 +25,10 @@ export default function HomePageContent() {
           </section>
         </div>
       </div>
+
+      {/* In-flight generations survive tab/browser closes server-side; this
+          section lets a returning user re-attach to or cancel them. */}
+      <OngoingGenerations />
 
       <Footer />
     </main>

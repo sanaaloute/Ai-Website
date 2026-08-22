@@ -68,11 +68,13 @@ function GenerationWorkspace({
   const loaderTitle = useMemo(() => {
     const s = (generationProgress.status || '').toLowerCase();
     if (s.includes('analyz')) return 'AI is analyzing your request';
-    if (s.includes('plan')) return 'AI is planning your app';
-    if (s.includes('writing') || s.includes('execut')) return 'AI is writing your code';
-    if (s.includes('review')) return 'AI is reviewing code';
+    if (s.includes('design') || s.includes('select') || s.includes('template') || s.includes('component')) return 'AI is designing your website';
+    if (s.includes('database') || s.includes('pocketbase')) return 'AI is preparing the database';
+    if (s.includes('plan') || s.includes('validat')) return 'AI is planning your app';
+    if (s.includes('writing') || s.includes('execut') || s.includes('implement') || s.includes('check')) return 'AI is writing your code';
+    if (s.includes('review') || s.includes('verif') || s.includes('audit') || s.includes('test')) return 'AI is reviewing code';
     if (s.includes('debug') || s.includes('fix')) return 'AI is fixing issues';
-    if (s.includes('building') || s.includes('finaliz') || s.includes('install')) return 'AI is building the preview';
+    if (s.includes('building') || s.includes('finaliz') || s.includes('install') || s.includes('preview')) return 'AI is building the preview';
     return 'AI is working on your request';
   }, [generationProgress.status]);
 

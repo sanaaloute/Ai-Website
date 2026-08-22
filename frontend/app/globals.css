@@ -8,15 +8,8 @@
   box-sizing: border-box;
 }
 
-/**
- * Comfortable default reading size (rem-based utilities scale together).
- */
-html {
-  font-size: 120%;
-}
-
 body {
-  background-color: #0a0a0f;
+  background-color: #0a0b10;
   line-height: 1.6;
 }
 
@@ -29,12 +22,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(245, 158, 11, 0.35);
+  background: rgba(59, 130, 246, 0.35);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(251, 191, 36, 0.7);
+  background: rgba(96, 165, 250, 0.7);
 }
 
 .glass-panel {
@@ -44,17 +37,17 @@ body {
 .soft-gradient {
   background-image: radial-gradient(
       circle at 0% 0%,
-      rgba(245, 158, 11, 0.45),
+      rgba(59, 130, 246, 0.4),
       transparent 60%
     ),
     radial-gradient(
       circle at 100% 0%,
-      rgba(251, 146, 60, 0.35),
+      rgba(34, 211, 238, 0.3),
       transparent 55%
     ),
     radial-gradient(
       circle at 50% 100%,
-      rgba(217, 119, 6, 0.5),
+      rgba(37, 99, 235, 0.45),
       transparent 60%
     );
 }
@@ -72,10 +65,10 @@ body {
   padding: 1px;
   background: conic-gradient(
     from 0deg,
-    rgba(251, 191, 36, 0.85),
-    rgba(251, 146, 60, 0.85),
-    rgba(245, 158, 11, 0.85),
-    rgba(251, 191, 36, 0.85)
+    rgba(96, 165, 250, 0.85),
+    rgba(34, 211, 238, 0.85),
+    rgba(59, 130, 246, 0.85),
+    rgba(96, 165, 250, 0.85)
   );
   -webkit-mask: linear-gradient(#000, #000) content-box,
     linear-gradient(#000, #000);

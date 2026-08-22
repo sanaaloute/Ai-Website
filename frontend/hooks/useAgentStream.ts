@@ -423,8 +423,10 @@ async function readAgentStream(
       try {
         const event = JSON.parse(line.slice(6)) as AgentStreamEvent;
         lastEventAt = Date.now();
-         
-        console.log('[useAgentStream event]', event.type, event.type === 'token' ? (event.data.content?.length ?? 0) : '');
+
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[useAgentStream event]', event.type, event.type === 'token' ? (event.data.content?.length ?? 0) : '');
+        }
         onEvent?.(event);
 
               switch (event.type) {

@@ -18,6 +18,22 @@ const nextConfig = {
     "/": ["./messages/**/*", "./i18n/**/*"],
   },
   reactStrictMode: true,
+  /**
+   * Direct container/dev access (no nginx in front): proxy API calls to the
+   * backend service so same-origin /api/* works. In production nginx routes
+   * /api/* to the backend before it reaches this app, so these never fire.
+   * afterFiles keeps the real app/api routes (github/callback) ahead of the proxy.
+   * Host-native dev override: BACKEND_INTERNAL_URL=http://localhost:4000.
+   */
+  async rewrites() {
+    const backend =
+      process.env.BACKEND_INTERNAL_URL?.replace(/\/$/, "") || "http://backend:4000";
+    return {
+      afterFiles: [
+        { source: "/api/:path*", destination: `${backend}/api/:path*` }
+      ]
+    };
+  },
   /** Baseline headers when the app is not fronted by nginx (e.g. local dev, some hosts). */
   async headers() {
     return [

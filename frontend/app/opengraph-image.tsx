@@ -1,12 +1,17 @@
 import { ImageResponse } from "next/og";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
-// Default social card for the whole site (brand gradient on the dark
+// Default social card for the whole site (brand mark on the dark blue
 // background used by the landing page).
 export const alt = "AI-Website — AI app builder";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const logo = await readFile(path.join(process.cwd(), "public", "logo-mark.png"));
+  const logoSrc = `data:image/png;base64,${logo.toString("base64")}`;
+
   return new ImageResponse(
     (
       <div
@@ -18,29 +23,13 @@ export default function OpenGraphImage() {
           alignItems: "center",
           justifyContent: "center",
           background:
-            "radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.25), transparent 55%), radial-gradient(circle at 80% 80%, rgba(251, 146, 60, 0.18), transparent 50%), #0A0A0F",
+            "radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.28), transparent 55%), radial-gradient(circle at 80% 80%, rgba(34, 211, 238, 0.16), transparent 50%), #0A0B10",
           color: "white",
           padding: 80,
           textAlign: "center"
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 96,
-            height: 96,
-            borderRadius: 24,
-            background: "linear-gradient(135deg, #F59E0B 0%, #FB923C 100%)",
-            color: "#0A0A0F",
-            fontSize: 52,
-            fontWeight: 800,
-            marginBottom: 40
-          }}
-        >
-          AI
-        </div>
+        <img src={logoSrc} alt="" width={140} height={140} style={{ marginBottom: 36 }} />
         <div style={{ fontSize: 72, fontWeight: 800, letterSpacing: "-2px", maxWidth: 900, lineHeight: 1.1 }}>
           AI-Website
         </div>
@@ -52,7 +41,7 @@ export default function OpenGraphImage() {
             maxWidth: 900
           }}
         >
-          Turn ideas into full-stack web applications in seconds.
+          Turn a single prompt into a complete website.
         </div>
       </div>
     ),

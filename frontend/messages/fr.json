@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "AI-Website — Constructeur d'applications IA",
-    "description": "AI-Website est un constructeur d'applications IA qui transforme les idées en applications web full-stack en quelques secondes."
+    "description": "Transformez une simple instruction en site web complet."
   },
   "navbar": {
     "brandName": "AI-Website",
@@ -21,10 +21,8 @@
     "download": "Download"
   },
   "homePageTitle": {
-    "rotating1": "Des sites web complets à partir d'une phrase.",
-    "rotating2": "Décrivez votre idée. L'IA s'occupe du reste.",
-    "rotating3": "Livrez sans effort.",
-    "rotating4": "Votre prochaine startup commence ici."
+    "title": "Votre site, créé à partir d'une simple instruction.",
+    "subtitle": "Décrivez votre idée — l'IA la conçoit, la code et la met en ligne."
   },
   "promptInput": {
     "placeholder": "ex. \"Construisez un tableau de bord SaaS pour suivre le MRR, le churn et la croissance.\"",
@@ -37,26 +35,26 @@
   "howItWorks": {
     "overline": "Comment ça marche",
     "heading": "De l'invite à la production en trois étapes.",
-    "subheading": "AI-Website enveloppe un moteur d'orchestration IA avancé dans un workflow pensé pour les développeurs. Vous possédez le code ; AI-Website gère la plomberie.",
+    "subheading": "Vous gardez le code — nous gérons la plomberie.",
     "step1": {
       "label": "01",
       "title": "Décrivez votre idée",
-      "body": "Écrivez en langage naturel. Incluez le produit, le public et les contraintes — comme si vous briefiez un ingénieur senior."
+      "body": "Décrivez le produit, l'audience et les contraintes en langage naturel."
     },
     "step2": {
       "label": "02",
       "title": "L'IA génère tout",
-      "body": "AI-Website compose l'interface utilisateur, l'API, les modèles de données, l'authentification et le déploiement dans un projet Next.js cohérent."
+      "body": "UI, API, données, auth et déploiement — réunis en un seul projet."
     },
     "step3": {
       "label": "03",
       "title": "Modifiez et déployez",
-      "body": "Inspectez le code généré, modifiez ce que vous voulez, et déployez sur AI-Website Cloud ou votre propre infrastructure."
+      "body": "Ajustez le code, puis déployez sur notre cloud ou le vôtre."
     }
   },
   "pricing": {
     "overline": "Tarifs",
-    "subheading": "Commencez gratuitement, passez au niveau supérieur quand vous êtes prêt à publier. Sans frais cachés, annulez à tout moment.",
+    "subheading": "Commencez gratuitement. Évoluez quand vous êtes prêt.",
     "monthly": "Mensuel",
     "yearly": "Annuel",
     "yearlyBadge": "1 mois offert",
@@ -73,7 +71,7 @@
     "plans": {
       "trial": {
         "name": "Essai",
-        "description": "Essayez le générateur avec un quota gratuit.",
+        "description": "Essayez le builder gratuitement.",
         "cta": "Commencer gratuitement",
         "features": [
           "3 générations",
@@ -85,7 +83,7 @@
       },
       "basic": {
         "name": "Basic",
-        "description": "Pour les amateurs qui créent quelques sites par mois.",
+        "description": "Pour les projets personnels.",
         "cta": "Choisir Basic",
         "features": [
           "10 générations par mois",
@@ -99,7 +97,7 @@
       },
       "standard": {
         "name": "Standard",
-        "description": "Pour les créateurs qui publient des applications en production.",
+        "description": "Pour livrer des apps en production.",
         "cta": "Choisir Standard",
         "features": [
           "50 générations par mois",
@@ -114,7 +112,7 @@
       },
       "pro": {
         "name": "Pro",
-        "description": "Création illimitée avec la stack de déploiement complète.",
+        "description": "Création illimitée, stack de déploiement complet.",
         "cta": "Choisir Pro",
         "features": [
           "Générations illimitées",
@@ -136,7 +134,7 @@
   "contact": {
     "overline": "Contact",
     "heading": "Contactez-nous",
-    "subheading": "Une question, un retour ou une idée de partenariat ? Nous serions ravis de vous entendre.",
+    "subheading": "Nous serions ravis de vous lire.",
     "emailLabel": "Envoyez-nous un e-mail",
     "emailValue": "elsone121617@outlook.com",
     "responseTime": "Nous répondons généralement sous un jour ouvré.",
@@ -146,7 +144,7 @@
   "download": {
     "overline": "Application de bureau",
     "heading": "SoftChat — Constructeur d'applications IA de bureau",
-    "description": "Générez des applications localement sur votre machine avec des connexions de modèles sécurisées. Téléchargez, installez et commencez à construire depuis votre bureau.",
+    "description": "Générez des apps en local avec des connexions sécurisées.",
     "windows": "Télécharger pour Windows",
     "windowsDesc": "Installateur et portable",
     "linux": "Télécharger pour Linux",
@@ -193,6 +191,8 @@
     "emailLabel": "Email",
     "passwordLabel": "Mot de passe",
     "confirmPasswordLabel": "Confirmer le mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
     "pleaseWait": "Veuillez patienter…",
     "signIn": "Se connecter",
     "createAccount": "Créer un compte",
@@ -388,7 +388,7 @@
     "dismiss": "Fermer",
     "overline": "Kits de démarrage",
     "heading": "Modèles",
-    "subheading": "De vrais sites web que vous pouvez cloner localement ou ouvrir dans le builder IA. Choisissez un secteur et commencez à construire.",
+    "subheading": "Clonez un starter en local ou ouvrez-le dans le builder IA.",
     "availableBadge": "{count, plural, one {# modèle disponible} other {# modèles disponibles}}",
     "inSectorBadge": "{count, plural, one {# modèle dans ce secteur} other {# modèles dans ce secteur}}",
     "allSectors": "Tous les secteurs",
@@ -406,64 +406,72 @@
   "templateSectors": {
     "saas": {
       "name": "B2B SaaS",
-      "description": "Tableaux de bord, portails de facturation et outils internes pour les produits à revenus récurrents."
+      "description": "Tableaux de bord, portails de facturation et outils internes."
     },
     "ecommerce": {
       "name": "E-commerce",
-      "description": "Vitrines, UX de catalogue, parcours de paiement et panneaux d'administration marchands."
+      "description": "Vitrines, tunnels d'achat et admin marchand."
     },
     "fintech": {
       "name": "Fintech",
-      "description": "Portefeuilles, analyses de dépenses, parcours soucieux de la conformité et espaces de compte sécurisés."
+      "description": "Wallets, analyses de dépenses et espaces sécurisés."
     },
     "healthcare": {
       "name": "Santé",
-      "description": "Planification conviviale pour les patients, formulaires d'admission et tableaux de bord cliniciens."
+      "description": "Rendez-vous, formulaires et tableaux cliniciens."
     },
     "fitness": {
       "name": "Fitness & bien-être",
-      "description": "Sites de coaching, réservations de cours, suivis d'habitudes et portails membres."
+      "description": "Coaching, réservations de cours et espaces membres."
     },
     "education": {
       "name": "Éducation",
-      "description": "Portails de cours, pages d'accueil de cohortes et interfaces légères de type LMS."
+      "description": "Portails de cours et LMS légers."
     },
     "real-estate": {
       "name": "Immobilier",
-      "description": "Galeries d'annonces, profils d'agents et capture de prospects pour les chercheurs de biens."
+      "description": "Annonces, profils d'agents et capture de leads."
     },
     "creative": {
       "name": "Création & agences",
-      "description": "Sites de portfolio, mises en page d'études de cas et pitch decks en expériences web."
+      "description": "Portfolios, études de cas et pages de pitch."
     },
     "hospitality": {
       "name": "Hôtellerie & restauration",
-      "description": "Restaurants, cafés, hôtels, réservations et menus destinés aux clients."
+      "description": "Restaurants, hôtels, réservations et menus."
     },
     "travel": {
       "name": "Voyages & tourisme",
-      "description": "Itinéraires, parcours de réservation, guides de destination et tour-opérateurs."
+      "description": "Itinéraires, réservations et guides de destination."
     },
     "hr-recruiting": {
       "name": "RH & recrutement",
-      "description": "Job boards, suivi des candidatures, profils de candidats et planification d'entretiens."
+      "description": "Job boards, suivi de candidats et planification."
     },
     "legal": {
       "name": "Juridique & conformité",
-      "description": "Sites de cabinets d'avocats, formulaires d'accueil, domaines de pratique et portails clients sécurisés."
+      "description": "Sites d'avocats, formulaires et portails clients."
     },
     "nonprofit": {
       "name": "Associations & impact",
-      "description": "Dons, campagnes, inscriptions de bénévoles et récits d'impact."
+      "description": "Dons, campagnes et inscriptions de bénévoles."
     },
     "media": {
       "name": "Médias & divertissement",
-      "description": "Hubs de streaming, podcasts, calendriers d'événements et communautés de fans."
+      "description": "Streaming, podcasts et calendriers d'événements."
     },
     "manufacturing": {
       "name": "Industrie & logistique",
-      "description": "Inventaire, visibilité de la chaîne d'approvisionnement, tableaux de bord de flotte et opérations d'entrepôt."
+      "description": "Inventaire, supply chain et tableaux de flotte."
     }
+  },
+  "ongoingGenerations": {
+    "title": "Générations en cours",
+    "generating": "Génération en cours",
+    "continue": "Continuer",
+    "cancel": "Annuler",
+    "confirmCancel": "Annuler cette génération ? Le projet s'arrêtera et ne pourra pas être repris.",
+    "untitled": "Génération sans titre"
   },
   "projects": {
     "title": "Vos projets",
@@ -477,14 +485,14 @@
     "tabLive": "En ligne",
     "tabDraft": "Brouillons",
     "emptyTitle": "Aucun projet enregistré",
-    "emptyDescription": "Générez une application et enregistrez-la dans Supabase. Vos projets apparaîtront ici.",
+    "emptyDescription": "Générez une app et sauvegardez-la — elle apparaîtra ici.",
     "emptyCta": "Commencer à construire",
     "noLiveTitle": "Aucun projet déployé",
-    "noLiveDescription": "Les projets que vous déployez sur Vercel apparaîtront ici.",
+    "noLiveDescription": "Les projets déployés apparaîtront ici.",
     "noDraftTitle": "Aucun brouillon",
     "noDraftDescription": "Tous vos projets sont actuellement déployés.",
     "notDeployedTitle": "Pas encore déployé",
-    "notDeployedDescription": "Ouvrez ce projet pour le déployer sur Vercel",
+    "notDeployedDescription": "Ouvrez ce projet pour le déployer.",
     "liveBadge": "En ligne",
     "untitledProject": "Projet sans titre",
     "open": "Ouvrir",
@@ -725,19 +733,19 @@
   "legal": {
     "terms": {
       "title": "Terms of Service",
-      "description": "Consultez les Conditions d'utilisation d'AI-Website, incluant l'utilisation acceptable, les paiements, les abonnements et la propriété intellectuelle.",
+      "description": "Les conditions qui régissent l'utilisation d'AI-Website.",
       "lastUpdated": "Last updated: {date}"
     },
     "privacy": {
       "title": "Privacy Policy",
-      "description": "Consultez la Politique de confidentialité d'AI-Website pour savoir comment nous collectons, utilisons et protégeons vos informations personnelles.",
+      "description": "Comment nous collectons, utilisons et protégeons vos données.",
       "lastUpdated": "Last updated: {date}"
     },
     "refund": {
       "title": "Refund Policy",
-      "description": "Consultez la Politique de remboursement d'AI-Website pour les détails sur les annulations, les erreurs de facturation et les achats non remboursables.",
+      "description": "Annulations, erreurs de facturation et règles de remboursement.",
       "lastUpdated": "Last updated: {date}"
     },
-    "disclaimer": "This is a standard template and does not constitute legal advice. You should have these documents reviewed by a qualified attorney for your jurisdiction."
+    "disclaimer": "Ce modèle ne constitue pas un conseil juridique. Faites-le relire par un avocat qualifié."
   }
 }

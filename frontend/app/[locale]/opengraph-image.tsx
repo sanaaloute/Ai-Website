@@ -42,6 +42,16 @@ function readFont(file: string): Promise<Buffer> {
   return cached;
 }
 
+let logoCache: Promise<string> | null = null;
+function readLogoDataUrl(): Promise<string> {
+  if (!logoCache) {
+    logoCache = readFile(path.join(process.cwd(), "public", "logo-mark.png")).then(
+      (buf) => `data:image/png;base64,${buf.toString("base64")}`
+    );
+  }
+  return logoCache;
+}
+
 type OgFont = {
   name: string;
   data: Buffer;
@@ -87,6 +97,7 @@ export default async function LocaleOpenGraphImage({
     : routing.defaultLocale;
   const t = await getTranslations({ locale, namespace: "metadata" });
   const fonts = await loadLocaleFonts(locale);
+  const logoSrc = await readLogoDataUrl();
 
   let tagline = t("description");
   if (ARABIC_CHAR.test(tagline)) {
@@ -113,30 +124,14 @@ export default async function LocaleOpenGraphImage({
           alignItems: "center",
           justifyContent: "center",
           background:
-            "radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.25), transparent 55%), radial-gradient(circle at 80% 80%, rgba(251, 146, 60, 0.18), transparent 50%), #0A0A0F",
+            "radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.28), transparent 55%), radial-gradient(circle at 80% 80%, rgba(34, 211, 238, 0.16), transparent 50%), #0A0B10",
           color: "white",
           padding: 80,
           textAlign: "center",
           ...(fonts.length > 0 ? { fontFamily: "OGSans" } : {})
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 96,
-            height: 96,
-            borderRadius: 24,
-            background: "linear-gradient(135deg, #F59E0B 0%, #FB923C 100%)",
-            color: "#0A0A0F",
-            fontSize: 52,
-            fontWeight: 700,
-            marginBottom: 40
-          }}
-        >
-          AI
-        </div>
+        <img src={logoSrc} alt="" width={140} height={140} style={{ marginBottom: 36 }} />
         <div style={{ fontSize: 72, fontWeight: 700, letterSpacing: "-2px", maxWidth: 900, lineHeight: 1.1 }}>
           {SITE_NAME}
         </div>

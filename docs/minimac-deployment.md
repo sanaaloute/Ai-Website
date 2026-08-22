@@ -1,4 +1,34 @@
-# Deployment: Mac Mini + EC2 public relay
+# Deployment: Mac Mini + Cloudflare Tunnel (ACTIVE) / EC2 relay (fallback)
+
+**This document describes two public-edge models. The ACTIVE production
+deployment is the Cloudflare Tunnel variant below** (live since 2026-08-22):
+`cloudflared` runs on the Mac Mini as a LaunchAgent
+(`~/Library/LaunchAgents/com.aiwebsite.cloudflared.plist`), with explicit
+`--edge` IPs because the local router/ISP strips SRV records, and
+`--protocol http2`. Ingress config: `~/.cloudflared/config.yml`
+(admin → :3001, `/api/*` + `/health|/live|/ready` → :4000, else → :3000).
+Manage with `launchctl kickstart -k gui/<uid>/com.aiwebsite.cloudflared`;
+logs at `/tmp/cloudflared-err.log`. The EC2 relay model below remains
+documented as the fallback.
+
+> ⚠️ **Hiddify (or any TUN-mode proxy) must stay OFF on the Mac** — its DNS
+> hijack kills cloudflared's edge discovery. If a proxy is ever needed, it
+> must bypass cloudflared.
+
+Architecture: the full AI-Website stack runs on a Mac Mini (Apple Silicon,
+32 GB RAM); Cloudflare's edge terminates TLS near each user and reaches the
+Mac through an outbound-only tunnel. DNS (Cloudflare) CNAMEs
+`ai-web-builder.com`, `www` and `admin` to the tunnel.
+
+```
+public → https://ai-web-builder.com (Cloudflare edge, anycast)
+       → cloudflared tunnel (outbound only, no open ports) → Mac Mini
+       → docker compose stack (frontend :3000, admin :3001, backend :4000)
+```
+
+---
+
+# Fallback model: Mac Mini + EC2 public relay
 
 Architecture: the full AI-Website stack runs on a Mac Mini (Apple Silicon,
 32 GB RAM) reachable only through Tailscale; a small EC2 instance is a dumb
