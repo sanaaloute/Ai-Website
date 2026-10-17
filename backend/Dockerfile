@@ -8,6 +8,23 @@
 
 FROM node:24-bookworm-slim AS base
 
+# Optional Debian mirror for apt (build arg APT_MIRROR, e.g. mirrors.aliyun.com
+# where deb.debian.org is slow). Applies to every stage's apt-get.
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then \
+      sed -i "s|deb.debian.org|$APT_MIRROR|g; s|snapshot.debian.org|$APT_MIRROR|g" \
+        /etc/apt/sources.list.d/debian.sources; \
+    fi
+
+# libssl3 must be present at BUILD time: prisma picks the schema-engine
+# variant by detecting the runtime libssl, and without it the builder falls
+# back to openssl-1.1.x while the runtime stage (git pulls in libssl3) needs
+# openssl-3.0.x — `prisma migrate deploy` then tries to download the correct
+# engine at every container start and crash-loops when the CDN is unreachable.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libssl3 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies (including dev deps needed for the build)
 FROM base AS deps
 WORKDIR /app
@@ -15,6 +32,12 @@ COPY package*.json ./
 # Optional npm registry mirror (build arg NPM_REGISTRY, e.g.
 # https://registry.npmmirror.com where npmjs.org is slow/blocked).
 ARG NPM_REGISTRY=
+# Optional Prisma engines mirror (build arg PRISMA_ENGINES_MIRROR). Engine
+# binaries come from binaries.prisma.sh, NOT the npm registry, so
+# NPM_REGISTRY alone does not speed them up;
+# https://registry.npmmirror.com/-/binary/prisma mirrors them.
+ARG PRISMA_ENGINES_MIRROR=
+ENV PRISMA_ENGINES_MIRROR=${PRISMA_ENGINES_MIRROR}
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi && \
     npm config set fetch-retries 5 && \
     npm config set fetch-timeout 120000 && \
@@ -86,7 +109,12 @@ FROM runtime-base AS runner-worker
 
 # Install browsers into a shared path (default is ~/.cache, which would land
 # in root's home at build time and be unreadable by the nestjs runtime user).
+# PLAYWRIGHT_DOWNLOAD_HOST can point at a binary mirror (e.g.
+# https://registry.npmmirror.com/-/binary/playwright) where the default CDN is
+# slow. --with-deps uses apt, which the base stage's APT_MIRROR already covers.
+ARG PLAYWRIGHT_DOWNLOAD_HOST=
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PLAYWRIGHT_DOWNLOAD_HOST=${PLAYWRIGHT_DOWNLOAD_HOST}
 RUN npx playwright install --with-deps --only-shell chromium \
     && chown -R nestjs:nodejs /ms-playwright
 

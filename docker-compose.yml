@@ -47,6 +47,10 @@ services:
       args:
         # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
         NPM_REGISTRY: ${NPM_REGISTRY:-}
+        # Optional Debian mirror for apt (set APT_MIRROR in .env).
+        APT_MIRROR: ${APT_MIRROR:-}
+        # Optional Prisma engine binary mirror (set PRISMA_ENGINES_MIRROR in .env).
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-}
     ports:
       # Debug access from the host only; public traffic arrives via host nginx.
       - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
@@ -96,6 +100,15 @@ services:
       context: ./backend
       dockerfile: Dockerfile
       target: runner-worker
+      args:
+        # Optional npm registry mirror for npm ci (set NPM_REGISTRY in .env).
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        # Optional Debian mirror for apt (set APT_MIRROR in .env).
+        APT_MIRROR: ${APT_MIRROR:-}
+        # Optional Prisma engine binary mirror (set PRISMA_ENGINES_MIRROR in .env).
+        PRISMA_ENGINES_MIRROR: ${PRISMA_ENGINES_MIRROR:-}
+        # Optional Playwright browser mirror (set PLAYWRIGHT_DOWNLOAD_HOST in .env).
+        PLAYWRIGHT_DOWNLOAD_HOST: ${PLAYWRIGHT_DOWNLOAD_HOST:-}
     command: ["node", "dist/main-worker"]
     env_file:
       - ./.env
