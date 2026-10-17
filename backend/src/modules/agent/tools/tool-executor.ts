@@ -2,6 +2,7 @@ import type { StructuredTool } from '@langchain/core/tools';
 import type { ToolCall } from './tool-definitions';
 import { isCancellation, sleepWithSignal, throwIfCancelled } from '@/lib/cancellation';
 import { isDeterministicToolError } from './errors';
+import { parseToolArguments } from '@/lib/json-repair';
 import { env } from '@/config/env';
 
 export interface ToolExecutionResult {
@@ -57,7 +58,7 @@ export async function executeToolCall(
 
   let args: Record<string, unknown> = {};
   try {
-    args = JSON.parse(toolCall.function.arguments);
+    args = parseToolArguments(toolCall.function.arguments);
   } catch {
     return {
       toolCallId: toolCall.id,

@@ -6,6 +6,7 @@ import { ToolDefinition, ToolCall } from '@/modules/agent/tools/tool-definitions
 import type { ToolExecutionResult } from '@/modules/agent/tools/tool-executor';
 import { AiCredential, AiKeyInput, ProviderId, getProvider } from '@/lib/llm-providers';
 import { CancelledError, isCancellation, throwIfCancelled } from '@/lib/cancellation';
+import { parseToolArguments } from '@/lib/json-repair';
 import { RedisService } from '@/lib/redis.service';
 import { ProviderBreakerService } from '@/lib/provider-breaker.service';
 import { AiPlatformConfigService } from '@/lib/ai-platform-config.service';
@@ -665,6 +666,10 @@ export class AiGatewayService {
         let currentToolName = '';
         const toolResults: ToolExecutionResult[] = [];
         const codeWritingTools = new Set(['write_file', 'edit_file', 'search_replace']);
+        // Set when a tool call's accumulated arguments fail JSON.parse (e.g. a
+        // response truncated by max_tokens) — the candidate must fail over
+        // instead of feeding broken tool calls into the agent loop.
+        let invalidToolArgs = false;
 
         const finalizeToolCall = async (idx: number): Promise<void> => {
           const accum = toolCallsAccum[idx];
@@ -679,6 +684,24 @@ export class AiGatewayService {
               arguments: accum.arguments ?? '',
             },
           };
+          // Never execute a tool call whose arguments don't parse — a response
+          // truncated by max_tokens arrives as valid SSE but broken JSON, and
+          // some gateways still report finish_reason "tool_calls" for it.
+          try {
+            parseToolArguments(toolCall.function.arguments);
+          } catch {
+            invalidToolArgs = true;
+            this.logger.warn(
+              `chatCompletionsWithToolsStream ${candidate.provider}/${m}: invalid tool arguments for ${toolCall.function.name} (${toolCall.function.arguments.length} chars) — skipping execution, will fail over`,
+            );
+            toolResults.push({
+              toolCallId: toolCall.id,
+              name: toolCall.function.name,
+              content: 'Error: truncated or invalid tool arguments',
+              success: false,
+            });
+            return;
+          }
           if (onToolCall) {
             // A tool call can run for minutes (e.g. run_command) during which
             // no SSE chunks arrive — suspend the idle watchdog or it would
@@ -722,6 +745,9 @@ export class AiGatewayService {
             try {
               const parsed = JSON.parse(data);
               if (parsed.usage) usage = parsed.usage as TokenUsage;
+              if (parsed.choices?.[0]?.finish_reason === 'length') {
+                this.logger.warn(`chatCompletionsWithToolsStream ${candidate.provider}/${m}: response truncated by max_tokens (finish_reason=length)`);
+              }
               const delta = parsed.choices?.[0]?.delta;
 
               if (typeof delta?.content === 'string') {
@@ -827,6 +853,11 @@ export class AiGatewayService {
 
         await this.breaker.recordSuccess(candidate.provider);
         this.logUsage(opts?.label, candidate, m, usage);
+        if (invalidToolArgs) {
+          // Throwing here routes through the candidate failover below instead
+          // of returning broken tool calls into the agent loop.
+          throw new Error('truncated tool-call arguments');
+        }
         return { content: content || null, toolCalls, toolResults };
       } catch (err) {
         if (watchdog.timedOut) {
