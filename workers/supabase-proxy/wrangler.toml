@@ -1,0 +1,10 @@
+name = "supabase-proxy"
+main = "src/worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+# Custom domain on the ai-web-builder.com zone — REQUIRED, because
+# *.workers.dev is DNS-poisoned on the server's uplink while the zone's own
+# hostname resolves cleanly. `wrangler deploy` creates the DNS record
+# automatically when the zone lives in your Cloudflare account.
+routes = [{ pattern = "supabase-proxy.ai-web-builder.com", custom_domain = true }]
