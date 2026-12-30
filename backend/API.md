@@ -71,7 +71,7 @@ Validate the current session and return the Supabase user object.
 
 ### `GET /api/profile`
 
-Get the user's profile row from Postgres plus their Paddle subscription info.
+Get the user's profile row from Postgres plus their YengaPay subscription info.
 
 | Attribute | Value |
 |-----------|-------|
@@ -1901,71 +1901,21 @@ Drop the project's database schema, role, and metadata row.
 
 ---
 
-## Billing
+## Billing (YengaPay Mobile Money — XOF)
+
+Platform plans are prepaid in XOF via YengaPay hosted checkout (30 days for monthly, 365 days for yearly). Activation is confirmed ONLY by the HMAC-verified webhook or server-side YengaPay status lookup — never by browser redirect alone.
 
 ### `GET /api/billing/plans`
 
-Public plan catalog for the pricing UI (Paddle price IDs and live catalog prices when Paddle is configured).
+Public plan catalog in FCFA (`currency: "XOF"`, `paymentsEnabled` indicates whether platform YengaPay keys are configured).
 
 | Attribute | Value |
 |-----------|-------|
 | **Auth** | None |
 
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "trial": { "id": "trial", "label": "Trial", "priceMonthly": 0, "priceYearly": 0, "features": [], "limits": {} },
-  "plans": [
-    {
-      "id": "basic",
-      "label": "Basic",
-      "priceMonthly": 10,
-      "priceYearly": 100,
-      "priceIdMonthly": "pri_xxx",
-      "priceIdYearly": "pri_yyy",
-      "features": [{ "id": "deploy", "label": "Deploy", "requiredPlan": "basic" }],
-      "limits": {}
-    }
-  ]
-}
-```
-
----
-
-### `GET /api/entitlements`
-
-Return the caller's current plan, features, limits, and usage.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-
-**Response `200 OK`**
-```json
-{
-  "ok": true,
-  "plan": "pro",
-  "planLabel": "Pro",
-  "features": ["deploy", "custom_domain"],
-  "limits": {},
-  "usage": { "generations": 3, "sandboxSeconds": 3600, "projects": 2, "projectsCreatedThisMonth": 1, "tokens": 12345 },
-  "tokensUsedThisMonth": 12345,
-  "tokenAllowance": 2000000,
-  "projectsCreatedThisMonth": 1,
-  "projectsPerMonth": 10
-}
-```
-
-`projectsPerMonth` is the plan's monthly project-creation quota (`null` = unlimited);
-`tokenAllowance` is the monthly AI token allowance (`null` = unlimited). Both
-caps apply to every user — all AI calls are billed to the platform.
-
----
-
 ### `POST /api/checkout`
 
-Create a Paddle Checkout transaction.
+Create a YengaPay hosted payment intent for a platform plan. Amounts come from server-side `PLANS` (client amounts are never trusted).
 
 | Attribute | Value |
 |-----------|-------|
@@ -1974,89 +1924,89 @@ Create a Paddle Checkout transaction.
 
 **Request Body**
 ```json
-{
-  "priceId": "pri_xxx",
-  "billingMode": "subscription",
-  "successUrl": "https://example.com/success",
-  "cancelUrl": "https://example.com/cancel"
-}
+{ "plan": "basic", "interval": "month" }
 ```
+`plan`: `"basic"` (5 000 FCFA/mois), `"standard"` (15 000 FCFA), `"pro"` (35 000 FCFA). `interval`: `"month"` or `"year"`.
 
-**Response `200 OK`**
+**Response `201 Created`**
 ```json
 {
-  "url": "https://checkout.paddle.com/..."
+  "url": "https://checkout.yengapay.com/checkout/...",
+  "checkoutUrl": "https://checkout.yengapay.com/checkout/...",
+  "reference": "SUB-...",
+  "paymentId": "uuid",
+  "amount": 5000,
+  "currency": "XOF",
+  "isSandbox": true,
+  "status": "pending"
 }
 ```
+Errors: `402` plan gate, `503` when platform `YENGAPAY_*` credentials are not configured.
 
 ---
 
-### `POST /api/billing/portal`
+### `GET /api/payments/:reference/status` and `GET /api/payments/history`
 
-Create a Paddle Customer Portal session.
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-| **Content-Type** | `application/json` |
-
-**Request Body**
-```json
-{
-  "returnUrl": "https://example.com/settings"
-}
-```
-
-**Response `200 OK`**
-```json
-{
-  "url": "https://customer.paddle.com/..."
-}
-```
+Owner-scoped payment status (reconciles pending payments against YengaPay's `GET .../payment-intent/project/:projectId/intent/:id` endpoint) and payment history.
 
 ---
 
 ### `POST /api/billing/sync-checkout-session`
 
-Client-side mirror of the Paddle webhook (forces sync of subscription state).
-
-| Attribute | Value |
-|-----------|-------|
-| **Auth** | Required |
-| **Content-Type** | `application/json` |
-
-**Request Body**
-```json
-{
-  "transactionId": "txn_xxx",
-  "sessionId": "txn_xxx"
-}
-```
-
-**Response `200 OK`**
-```json
-{
-  "ok": true
-}
-```
+Verifies one payment for the current user. Accepts `{ "reference": "SUB-..." }`; with an empty body `{}` it reconciles the user's most recent pending payment (fallback when YengaPay redirects without query parameters).
 
 ---
 
-### `POST /api/paddle/webhook`
+### `POST /api/billing/cancel`
 
-Paddle webhook handler. Called by Paddle, not the frontend (documented for completeness).
+Sets `cancel_at_period_end` on the user's active subscription(s) while keeping access for the already-paid period.
+
+---
+
+### `POST /api/webhooks/yengapay` (alias `POST /api/payments/webhook`)
+
+Single YengaPay webhook endpoint for both platform subscriptions and generated-site merchant orders.
 
 | Attribute | Value |
 |-----------|-------|
-| **Auth** | Paddle signature verification |
-| **Headers** | `Paddle-Signature: ...` |
+| **Auth** | `x-webhook-hash` = HMAC-SHA256 hex of exact raw request body |
+| **Headers** | `x-webhook-hash: <hex>`, `x-yengapay-event: payment.success` (payout.* acknowledged and ignored) |
 
-**Response `200 OK`**
-```json
-{
-  "received": true
-}
-```
+- Platform references (`SUB-…`) are verified with `YENGAPAY_WEBHOOK_SECRET`.
+- Merchant order references (`CMD-BF-…`) are verified with **that merchant project's own** decrypted `webhook_secret`.
+- Duplicate webhooks are idempotent; non-matching amounts go to `amount_mismatch` without activation; unknown references return `200` with `matched: false`.
+
+---
+
+## Site Studio, Publishing, Custom Domains & Storefront Payments
+
+### Studio (authenticated, owner-scoped)
+- `GET /api/site-builder/catalog` (public): Burkina sector presets and color palettes.
+- `GET /api/site-builder/sites`: caller's Studio websites.
+- `POST /api/site-builder/generate` and `POST /api/site-builder/generate/stream` (SSE): generate + immediately publish a local site; Afrikia enriches text/copy asynchronously and safely.
+- `GET /api/projects/:projectId/site`, `GET /api/projects/:projectId/site/preview?path=/`
+- `POST /api/projects/:projectId/site/chat`: structured AI edit (`{ "message": "…", "publish"?: true }`).
+- `PATCH /api/projects/:projectId/site/content`: validated form patch.
+- `POST /api/projects/:projectId/site/publish` / `POST /api/projects/:projectId/site/rollback` (`{ "version": n }`).
+- `POST /api/projects/:projectId/site/slug` / `POST /api/projects/:projectId/site/assets` (`{ "dataUrl": "data:image/png;base64,…" }`).
+- Domains: `GET` / `POST /api/projects/:projectId/domains`, `POST .../domains/:id/verify`, `POST .../domains/:id/primary`, `DELETE .../domains/:id`, `GET /api/site-builder/domain-availability?domain=…`.
+
+### Merchant YengaPay keys & orders (authenticated, owner-scoped)
+- `GET` / `PUT /api/projects/:projectId/payments/integration` — merchant's own YengaPay credentials (stored encrypted with AES-256-GCM; keys and webhook secrets are NEVER returned by GET).
+- `POST /api/projects/:projectId/payments/integration/verify` — creates a non-paid 100 FCFA test intent and reports authoritative `isSandbox` and warnings.
+- `GET /api/projects/:projectId/orders`, `PATCH .../orders/:orderId`, `POST .../orders/:orderId/simulate-sandbox` (sandbox orders only).
+- `GET /api/projects/:projectId/submissions`, `PATCH .../submissions/:id`.
+
+### Public storefront APIs (CORS `*`, no cookies, server-computed prices)
+- `GET /api/public/sites/:siteKey/payment-config`
+- `POST /api/public/sites/:siteKey/checkout` — body `{ items: [{ id, quantity }], customerName, customerPhone, deliveryMode, deliveryZoneIndex, deliveryAddress?, notes?, paymentMethod: "mobile_money" | "cod" | "whatsapp" }`. Prices come only from the server blueprint catalog (price tampering rejected). Returns YengaPay `checkoutUrl` or order confirmation + `whatsappUrl` and `orderStatusUrl`.
+- `GET /api/public/orders/:reference/status` — public masked status (no full phone/address leak), reconciled against YengaPay when pending.
+- `POST /api/public/sites/:siteKey/submissions` — booking/contact messages with honeypot filtering.
+
+### Public site hosting
+- `GET /sites/:slug` and `/sites/:slug/<path>` — published multi-page HTML with per-request `<base>` and canonical URLs.
+- `GET /sites/payment-return?reference=…` and `GET /sites/order-status?reference=…` — buyer status pages polling live status.
+- Any HTTP `Host` header matching an active verified `project_domains` row (or `<slug>.<DEPLOY_BASE_DOMAIN>`) serves the published site at domain root and subpaths.
 
 ---
 

@@ -13,10 +13,16 @@ import { OptionalAuthGuard } from '@/common/guards/optional-auth.guard';
 import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User } from '@/types';
 import { SupabaseService } from '@/lib/supabase.service';
+import { PrismaService } from '@/lib/prisma.service';
+import { isLocalPostgresEnabled } from '@/config/env';
+import { formatXof } from '@/lib/yengapay-core';
 
 @Controller('api')
 export class ProfileController {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get('profile')
   @UseGuards(AuthGuard)
@@ -55,8 +61,8 @@ export class ProfileController {
             plan_label: (subscription.plan ?? 'Basic').replace(/^\w/, (c: string) => c.toUpperCase()),
             billing_interval: subscription.billing_interval ?? 'month',
             status: subscription.status ?? 'incomplete',
-            price_id: subscription.paddle_price_id ?? '',
-            price_display: '',
+            price_id: subscription.external_price_id ?? '',
+            price_display: subscription.amount ? formatXof(Number(subscription.amount)) : '',
           }
         : null,
     };
@@ -65,13 +71,29 @@ export class ProfileController {
   @Patch('profile')
   @UseGuards(AuthGuard)
   async updateProfile(@CurrentUser() user: User, @Body() body: Record<string, unknown>) {
-    const allowed = ['full_name', 'phone', 'avatar_url'];
     const patch: Record<string, unknown> = {};
-    for (const key of allowed) {
-      if (body[key] !== undefined) patch[key] = body[key];
+    if (body.full_name !== undefined || body.fullName !== undefined) {
+      patch.full_name = body.full_name ?? body.fullName;
+    }
+    if (body.phone !== undefined) patch.phone = body.phone;
+    if (body.avatar_url !== undefined || body.avatarUrl !== undefined) {
+      patch.avatar_url = body.avatar_url ?? body.avatarUrl;
     }
     patch.updated_at = new Date().toISOString();
     const ok = await this.supabase.updateProfile(user.id, patch);
+    if (ok && isLocalPostgresEnabled()) {
+      const meta: Record<string, unknown> = {};
+      if (patch.full_name !== undefined) meta.full_name = patch.full_name;
+      if (patch.phone !== undefined) meta.phone = patch.phone;
+      if (patch.avatar_url !== undefined) meta.avatar_url = patch.avatar_url;
+      if (Object.keys(meta).length > 0) {
+        await this.prisma.$executeRaw`
+          UPDATE auth.users
+          SET raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || ${JSON.stringify(meta)}::jsonb
+          WHERE id = ${user.id}::uuid
+        `;
+      }
+    }
     return { ok };
   }
 

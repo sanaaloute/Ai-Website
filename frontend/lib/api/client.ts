@@ -644,12 +644,22 @@ export async function resetConversationState(state?: Record<string, unknown>) {
 // ─── Billing APIs ───────────────────────────────────────────────────────
 
 export async function createCheckoutSession(body: {
-  priceId: string;
-  billingMode: string;
-  successUrl: string;
-  cancelUrl: string;
+  plan?: 'basic' | 'standard' | 'pro';
+  interval?: 'month' | 'year';
+  priceId?: string;
+  billingMode?: string;
+  successUrl?: string;
+  cancelUrl?: string;
 }) {
-  return apiPost<{ url: string }>('/checkout', body, 'createCheckoutSession');
+  return apiPost<{
+    url: string;
+    checkoutUrl?: string;
+    reference?: string;
+    paymentId?: string;
+    amount?: number;
+    currency?: string;
+    isSandbox?: boolean;
+  }>('/checkout', body as Record<string, unknown>, 'createCheckoutSession', undefined, 45_000);
 }
 
 export async function getBillingPortal(body: { returnUrl: string }) {
@@ -657,10 +667,17 @@ export async function getBillingPortal(body: { returnUrl: string }) {
 }
 
 export async function syncCheckoutSession(body: {
-  sessionId: string;
+  reference?: string;
+  sessionId?: string;
   transactionId?: string;
 }) {
-  return apiPost<{ ok: boolean }>('/billing/sync-checkout-session', body, 'syncCheckoutSession');
+  return apiPost<{ ok: boolean; status?: string; reference?: string | null }>(
+    '/billing/sync-checkout-session',
+    body as Record<string, unknown>,
+    'syncCheckoutSession',
+    undefined,
+    35_000,
+  );
 }
 
 // ─── Plans / entitlements ─────────────────────────────────────────────────
@@ -670,7 +687,8 @@ export type PlanFeatureId =
   | 'db_integration'
   | 'deploy'
   | 'custom_domain'
-  | 'templates';
+  | 'templates'
+  | 'yengapay_payments';
 
 export interface PlanLimits {
   generationsPerMonth: number | null;
@@ -708,6 +726,7 @@ export interface BillingPlan {
   label: string;
   priceMonthly: number;
   priceYearly: number;
+  currency?: string;
   priceIdMonthly: string | null;
   priceIdYearly: string | null;
   features: { id: PlanFeatureId; label: string; requiredPlan: string }[];
@@ -739,6 +758,9 @@ export async function getEntitlements() {
 export async function getBillingPlans() {
   return apiGet<{
     ok: boolean;
+    currency?: string;
+    paymentsEnabled?: boolean;
+    paymentProvider?: string;
     trial: { id: 'trial'; label: string; priceMonthly: number; priceYearly: number; features: []; limits: PlanLimits };
     plans: BillingPlan[];
   }>('/billing/plans', 'getBillingPlans');

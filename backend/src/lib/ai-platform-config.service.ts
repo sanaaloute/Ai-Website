@@ -27,13 +27,14 @@ export interface AiProviderConfig {
 
 /** Env vars holding the platform-owned API key for each provider (bootstrap fallback). */
 const PROVIDER_KEY_ENV: Record<ProviderId, string> = {
+  afrikia: 'AFRIKIA_API_KEY',
   tokenfree: 'TOKENFREE_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
   ollama_cloud: 'OLLAMA_CLOUD_API_KEY',
   kie_ai: 'KIE_AI_API_KEY',
 };
 
-const DEFAULT_PRIORITY: ProviderId[] = ['tokenfree', 'openrouter', 'ollama_cloud', 'kie_ai'];
+const DEFAULT_PRIORITY: ProviderId[] = ['tokenfree', 'openrouter', 'ollama_cloud', 'kie_ai', 'afrikia'];
 
 /** How often sync reads revalidate the DB snapshot in the background. */
 const SNAPSHOT_TTL_MS = 30_000;

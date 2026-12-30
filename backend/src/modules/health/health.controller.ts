@@ -24,7 +24,7 @@ export class HealthController {
   async ready(@Res() res: Response) {
     let supabaseOk = false;
     try {
-      const { error } = await this.supabase.admin.auth.getSession();
+      const { error } = await this.supabase.admin.from('users').select('id').limit(1);
       supabaseOk = !error;
     } catch {
       supabaseOk = false;

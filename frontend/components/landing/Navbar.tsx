@@ -19,11 +19,8 @@ export default function Navbar({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
   const navItems = [
     { label: t("home"), href: "/" },
-    { label: t("projects"), href: "/projects" },
-    { label: t("templates"), href: "/templates" },
-    { label: t("howItWorks"), href: "/how-it-works" },
+    { label: t("templates"), href: "/studio" },
     { label: t("pricing"), href: "/pricing" },
-    { label: t("contact"), href: "/contact" },
   ];
   const [menuOpen, setMenuOpen] = useState(false);
   const isAuthenticated = useLandingAuthStore((s) => s.isAuthenticated);

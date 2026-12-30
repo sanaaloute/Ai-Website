@@ -13,9 +13,9 @@ export class OptionalAuthGuard implements CanActivate {
 
     if (token) {
       try {
-        const { data, error } = await this.supabase.admin.auth.getUser(token);
-        if (!error && data.user) {
-          req.user = data.user;
+        const user = await this.supabase.verifyAccessToken(token);
+        if (user) {
+          req.user = user;
         }
       } catch {
         // ignore

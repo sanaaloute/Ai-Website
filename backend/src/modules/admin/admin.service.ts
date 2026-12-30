@@ -20,7 +20,7 @@ import {
   ActivityQueryDto,
 } from './dto';
 import { AdminJwtPayload, AdminProfile, AdminUser } from './admin.types';
-import { PaddleService } from '@/lib/paddle.service';
+import { YengaPayBillingService } from '@/modules/payments/yengapay-billing.service';
 
 @Injectable()
 export class AdminService {
@@ -29,7 +29,7 @@ export class AdminService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly storage: StorageService,
-    private readonly paddle: PaddleService,
+    private readonly yengaPayBilling: YengaPayBillingService,
     private readonly mail: MailService,
   ) {}
 
@@ -683,7 +683,7 @@ export class AdminService {
 
     // Also remove the Supabase Auth record so the user cannot log in again
     // with the same credentials and trigger a profile re-creation.
-    const { error: authError } = await this.supabase.admin.auth.admin.deleteUser(id);
+    const { error: authError } = await this.supabase.deleteAuthUser(id);
     if (authError) {
       this.logger.error(`Failed to delete Supabase auth user ${id}: ${authError.message}`);
       throw new HttpException(
@@ -736,6 +736,7 @@ export class AdminService {
           paymentMethod: sub.payment_method ?? 'Unknown',
           status: String(sub.status ?? 'Unknown').replace(/^\w/, (c) => c.toUpperCase()),
           amount: sub.amount ?? 0,
+          currency: sub.currency ?? 'XOF',
         };
       }),
     );
@@ -754,33 +755,7 @@ export class AdminService {
       throw new HttpException({ error: 'Subscription not found' }, HttpStatus.NOT_FOUND);
     }
 
-    // One-time purchase rows store the Paddle transaction id (txn_…) in
-    // paddle_subscription_id; only real subscriptions (sub_…) can be
-    // cancelled via the Paddle API.
-    if (existing.paddle_subscription_id?.startsWith('sub_') && this.paddle.configured) {
-      try {
-        await this.paddle.cancelSubscription(existing.paddle_subscription_id);
-      } catch (err) {
-        this.logger.error(`Failed to cancel Paddle subscription ${existing.paddle_subscription_id}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-
-    const { error } = await this.supabase.admin
-      .from('subscriptions')
-      .update({
-        status: 'canceled',
-        cancellation_reason: dto.reason,
-        canceled_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', id);
-
-    if (error) {
-      throw new HttpException(
-        { success: false, error: error.message },
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
+    await this.yengaPayBilling.cancelSubscriptionById(id, dto.reason);
 
     await this.logActivity(admin, 'canceled subscription', `Subscription #${id}`, id, { reason: dto.reason });
     return { success: true };

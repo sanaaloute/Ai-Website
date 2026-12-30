@@ -7,7 +7,7 @@
  */
 
 import { backendApiUrl } from '@/lib/api/backendConfig';
-import { refreshAuthToken } from './token';
+import { refreshAuthToken, resetRefreshBackoff } from './token';
 
 export interface AuthUser {
   id: string;
@@ -63,8 +63,26 @@ async function apiFetch<T>(
     });
 
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      return { error: body.error || `Request failed (${res.status})` };
+      const body = (await res.json().catch(() => ({}))) as
+        | { error?: unknown; message?: unknown }
+        | null;
+      const apiError = body && typeof body === 'object' ? body.error : undefined;
+      const apiMessage = body && typeof body === 'object' ? body.message : undefined;
+      if (typeof apiMessage === 'string' && apiMessage.trim()) {
+        return { error: apiMessage };
+      }
+      if (typeof apiError === 'string' && apiError.trim()) {
+        return { error: apiError };
+      }
+      if (
+        typeof apiError === 'object' &&
+        apiError !== null &&
+        'message' in apiError &&
+        typeof apiError.message === 'string'
+      ) {
+        return { error: apiError.message };
+      }
+      return { error: `Request failed (${res.status})` };
     }
 
     const data = (await res.json().catch(() => ({}))) as T;
@@ -94,7 +112,10 @@ export async function signInWithEmail(
   }
 
   const user = mapBackendUser(data.user);
-  if (user) notifyListeners(user);
+  if (user) {
+    resetRefreshBackoff();
+    notifyListeners(user);
+  }
   return { user: user ?? undefined };
 }
 
@@ -122,7 +143,10 @@ export async function signUpWithEmail(
   }
 
   const user = mapBackendUser(data.user);
-  if (user) notifyListeners(user);
+  if (user) {
+    resetRefreshBackoff();
+    notifyListeners(user);
+  }
   return { user: user ?? undefined };
 }
 

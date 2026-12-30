@@ -13,7 +13,7 @@ import {
   pickRandomIdeas,
   type PromptIdea
 } from "@/lib/promptIdeas";
-import { createAgentSession } from "@/lib/api/client";
+
 import { getCurrentUser, type AuthUser } from "@/lib/auth/backendAuth";
 import { useLandingAuthStore } from "@/stores/landingAuthStore";
 
@@ -89,23 +89,15 @@ export default function PromptInput() {
     setIsSubmitting(true);
 
     try {
-      // Create a server-side session that holds the prompt. This keeps the
-      // prompt out of the URL for privacy and survives refreshes/private browsing.
-      const sessionResult = await createAgentSession({ prompt });
-      if (!sessionResult.ok) {
-        throw new Error(sessionResult.error || 'Failed to create generation session');
-      }
-
+      // Hand off the prompt to AI-Website Studio via sessionStorage so it never
+      // appears in URLs and survives navigation to the Studio.
       try {
-        window.localStorage.removeItem("ai-website:savedGeneratedProject:v1");
+        window.sessionStorage.setItem("aiw_studio_prompt", prompt);
+        window.sessionStorage.setItem("aiw_studio_autostart", "1");
       } catch {
-        // ignore
+        // sessionStorage unavailable
       }
-
-      const params = new URLSearchParams();
-      params.set("new", "1");
-      params.set("session", sessionResult.data.sessionId);
-      router.push(`/generation?${params.toString()}`);
+      router.push("/studio?autostart=1");
     } catch (err) {
       console.error(err);
       setIsSubmitting(false);

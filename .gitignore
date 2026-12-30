@@ -96,3 +96,7 @@ certbot/www/
 
 # NestJS build output
 backend/dist/
+
+# Local-only infrastructure binaries and filesystem storage
+.local-bin/
+.local-storage/

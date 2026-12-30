@@ -14,6 +14,7 @@ import { env } from '@/config/env';
  * come from AiPlatformConfigService.
  */
 export type ProviderId =
+  | 'afrikia'
   | 'tokenfree'
   | 'openrouter'
   | 'ollama_cloud'
@@ -49,6 +50,13 @@ function envOverride(name: string): string | undefined {
 export function listProviders(): LlmProvider[] {
   const e = env();
   return [
+    {
+      id: 'afrikia',
+      label: 'Afrikia (Local)',
+      baseUrl: envOverride('AFRIKIA_BASE_URL') ?? 'http://127.0.0.1:4010/v1',
+      keySiteUrl: 'http://127.0.0.1:4010/v1/models',
+      models: ['nemotron-3.5-bolt-e4b', 'qwen3-vl-30b', 'qwen2.5-7b'],
+    },
     {
       id: 'tokenfree',
       label: 'TokenFree',

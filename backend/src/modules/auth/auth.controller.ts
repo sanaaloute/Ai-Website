@@ -16,7 +16,9 @@ import { CurrentUser } from '@/common/decorators/user.decorator';
 import { User } from '@/types';
 import { SupabaseService } from '@/lib/supabase.service';
 import { CookieService } from '@/lib/cookie.service';
-import { env } from '@/config/env';
+import { env, isLocalPostgresEnabled } from '@/config/env';
+import { LocalAuthService } from './local-auth.service';
+import { PrismaService } from '@/lib/prisma.service';
 
 interface AuthResponse {
   success: boolean;
@@ -32,6 +34,7 @@ interface SignUpDto {
   email: string;
   password: string;
   fullName?: string;
+  full_name?: string;
   phone?: string;
 }
 
@@ -54,26 +57,41 @@ export class AuthController {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly cookies: CookieService,
+    private readonly localAuth: LocalAuthService,
+    private readonly prisma: PrismaService,
   ) {}
 
-  private async ensureUserProfile(user: User, fullName?: string, phone?: string): Promise<void> {
-    // Keep a public.users row in sync with Supabase Auth so the AuthGuard
-    // profile check does not reject legitimate sessions. Only overwrite name/phone
-    // when we actually have a value, so existing profile data is preserved.
+  private async ensureUserProfile(user: User, fullName?: string, phone?: string, isNewUser = false): Promise<void> {
+    // Keep a public.users row so AuthGuard accepts the session. On sign-in never
+    // overwrite profile fields that the user may have edited via PATCH /profile.
     try {
       const profile: Record<string, unknown> = {
         id: user.id,
         email: user.email,
         updated_at: new Date().toISOString(),
       };
-      const fullNameValue = fullName ?? (user.user_metadata?.full_name as string | undefined);
-      const phoneValue = phone ?? (user.user_metadata?.phone as string | undefined);
+      const fullNameValue = fullName ?? (isNewUser ? (user.user_metadata?.full_name as string | undefined) : undefined);
+      const phoneValue = phone ?? (isNewUser ? (user.user_metadata?.phone as string | undefined) : undefined);
       if (fullNameValue) profile.full_name = fullNameValue;
       if (phoneValue) profile.phone = phoneValue;
 
+      if (isLocalPostgresEnabled()) {
+        await this.prisma.users.upsert({
+          where: { id: user.id },
+          create: {
+            id: user.id,
+            email: user.email || '',
+            ...(profile.full_name ? { full_name: String(profile.full_name) } : {}),
+            ...(profile.phone ? { phone: String(profile.phone) } : {}),
+          },
+          update: {},
+        });
+        return;
+      }
+
       await this.supabase.admin.from('users').upsert(profile, { onConflict: 'id' });
     } catch {
-      // Best-effort: some projects create the profile via database trigger.
+      // Best-effort: database trigger also creates public.users on auth.users insert.
     }
   }
 
@@ -109,6 +127,13 @@ export class AuthController {
       throw new HttpException({ success: false, error: 'email and password required' }, HttpStatus.BAD_REQUEST);
     }
 
+    if (this.localAuth.isEnabled()) {
+      const session = await this.localAuth.signIn(body.email, body.password);
+      await this.ensureUserProfile(session.user, undefined, undefined, false);
+      this.setSessionCookies(res, req, session.accessToken, session.refreshToken);
+      return { success: true, user: session.user };
+    }
+
     const { data, error } = await this.supabase.anon.auth.signInWithPassword({
       email: body.email,
       password: body.password,
@@ -139,6 +164,14 @@ export class AuthController {
       throw new HttpException({ success: false, error: 'email and password required' }, HttpStatus.BAD_REQUEST);
     }
 
+    if (this.localAuth.isEnabled()) {
+      const fullName = body.fullName ?? body.full_name;
+      const session = await this.localAuth.signUp(body.email, body.password, fullName, body.phone);
+      await this.ensureUserProfile(session.user, fullName, body.phone, true);
+      this.setSessionCookies(res, req, session.accessToken, session.refreshToken);
+      return { success: true, user: session.user };
+    }
+
     const { data, error } = await this.supabase.anon.auth.signUp({
       email: body.email,
       password: body.password,
@@ -167,6 +200,13 @@ export class AuthController {
 
   @Post('auth/signout')
   async signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (this.localAuth.isEnabled()) {
+      const refreshToken = this.extractRefreshToken(req);
+      if (refreshToken) await this.localAuth.revoke(refreshToken);
+      this.cookies.clearAuthCookies(res, req);
+      return { success: true };
+    }
+
     // Revoke the session server-side if a valid access token is present.
     const token = this.extractTokenFromRequest(req);
     if (token) {
@@ -184,6 +224,20 @@ export class AuthController {
 
   @Post('auth/refresh')
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (this.localAuth.isEnabled()) {
+      const refreshToken = this.extractRefreshToken(req);
+      if (!refreshToken) {
+        throw new HttpException({ success: false, error: 'No active session' }, HttpStatus.UNAUTHORIZED);
+      }
+      const session = await this.localAuth.refresh(refreshToken);
+      if (!session) {
+        this.cookies.clearAuthCookies(res, req);
+        throw new HttpException({ success: false, error: 'Invalid refresh token' }, HttpStatus.UNAUTHORIZED);
+      }
+      this.setSessionCookies(res, req, session.accessToken, session.refreshToken);
+      return { success: true };
+    }
+
     const cookies = req.headers['cookie'];
     const e = env();
     let refreshToken: string | undefined;
@@ -230,6 +284,12 @@ export class AuthController {
 
   @Post('auth/reset-password')
   async resetPassword(@Body() body: ResetPasswordDto) {
+    if (this.localAuth.isEnabled()) {
+      throw new HttpException(
+        { success: false, error: 'Password recovery is unavailable in local PostgreSQL mode' },
+        HttpStatus.NOT_IMPLEMENTED,
+      );
+    }
     if (!body.email) {
       throw new HttpException({ success: false, error: 'email required' }, HttpStatus.BAD_REQUEST);
     }
@@ -243,7 +303,17 @@ export class AuthController {
   }
 
   @Post('auth/update-password')
-  async updatePassword(@Body() body: UpdatePasswordDto) {
+  async updatePassword(@Body() body: UpdatePasswordDto, @Req() req?: Request, @Res({ passthrough: true }) res?: Response) {
+    if (this.localAuth.isEnabled()) {
+      const token = body.accessToken || (req ? this.extractTokenFromRequest(req) : undefined);
+      const user = token ? this.localAuth.verifyAccessToken(token) : null;
+      if (!user) {
+        throw new HttpException({ success: false, error: 'Authentication required' }, HttpStatus.UNAUTHORIZED);
+      }
+      await this.localAuth.updatePassword(user.id, body.password || '');
+      if (req && res) this.cookies.clearAuthCookies(res, req);
+      return { success: true };
+    }
     if (!body.password || body.password.length < 6) {
       throw new HttpException(
         { success: false, error: 'password required (min 6 characters)' },
@@ -292,6 +362,12 @@ export class AuthController {
 
   @Post('reset')
   async legacyReset(@Body() body: { email?: string; redirectTo?: string }) {
+    if (this.localAuth.isEnabled()) {
+      throw new HttpException(
+        { success: false, error: 'Password recovery is unavailable in local PostgreSQL mode' },
+        HttpStatus.NOT_IMPLEMENTED,
+      );
+    }
     if (!body.email) {
       throw new HttpException({ success: false, error: 'email required' }, HttpStatus.BAD_REQUEST);
     }
@@ -302,5 +378,23 @@ export class AuthController {
       throw new HttpException({ success: false, error: error.message }, HttpStatus.BAD_REQUEST);
     }
     return { success: true, message: 'Password reset email sent' };
+  }
+
+  private setSessionCookies(
+    res: Response,
+    req: Request,
+    accessToken: string,
+    refreshToken: string,
+  ): void {
+    this.cookies.setAccessToken(res, accessToken, 60 * 60, req);
+    this.cookies.setRefreshToken(res, refreshToken, REFRESH_COOKIE_MAX_AGE_SECONDS, req);
+  }
+
+  private extractRefreshToken(req: Request): string | undefined {
+    const cookieHeader = req.headers.cookie;
+    if (!cookieHeader) return undefined;
+    const name = env().refreshTokenCookieName;
+    const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+    return match ? decodeURIComponent(match[1]) : undefined;
   }
 }

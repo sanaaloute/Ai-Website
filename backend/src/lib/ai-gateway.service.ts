@@ -43,6 +43,8 @@ interface AiCandidate {
 export interface GenerationOptions {
   temperature?: number;
   maxTokens?: number;
+  /** Afrikia/llama.cpp reasoning control ("none" disables thinking tokens). */
+  reasoningEffort?: 'none' | 'low' | 'high';
   /** Label attached to usage/cost log lines (usually the calling node type). */
   label?: string;
 }
@@ -132,6 +134,85 @@ export class AiGatewayService {
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Afrikia's llama.cpp slots are ~16k tokens each (65,536 context / 4 slots).
+   * Keep prompts within a safe character budget (~12k tokens) without ever
+   * orphaning a tool result from its assistant tool_call message.
+   */
+  private fitAfrikiaMessages(messages: unknown[]): unknown[] {
+    if (!Array.isArray(messages) || messages.length === 0) return messages;
+    const maxChars = Number(process.env.AFRIKIA_CONTEXT_CHARS || 42_000);
+
+    const messageChars = (msg: unknown): number => {
+      if (!msg || typeof msg !== 'object') return 0;
+      const m = msg as { content?: unknown };
+      if (typeof m.content === 'string') return m.content.length;
+      if (Array.isArray(m.content)) {
+        return m.content.reduce((sum, part) => {
+          if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+            return sum + ((part as { text: string }).text.length);
+          }
+          return sum;
+        }, 0);
+      }
+      return 0;
+    };
+
+    const cloned = messages.map((msg) => {
+      if (!msg || typeof msg !== 'object') return msg;
+      const m = msg as Record<string, unknown>;
+      if (typeof m.content === 'string' && m.content.length > 8_000 && m.role !== 'assistant') {
+        return { ...m, content: `${m.content.slice(0, 4_000)}\n...[truncated]...\n${m.content.slice(-4_000)}` };
+      }
+      return { ...m };
+    });
+
+    let total = cloned.reduce<number>((sum, m) => sum + messageChars(m), 0);
+    if (total <= maxChars) return cloned;
+
+    const head: unknown[] = [];
+    for (const m of cloned) {
+      if ((m as { role?: string }).role === 'system' && head.length < 2) head.push(m);
+    }
+    const headSet = new Set(head);
+    const tail: unknown[] = [];
+    for (let i = cloned.length - 1; i >= 0 && total > 0; i--) {
+      const m = cloned[i];
+      if (headSet.has(m)) continue;
+      const c = messageChars(m);
+      if (total - c < maxChars * 0.35 && tail.length > 0) break;
+      tail.unshift(m);
+      total -= c;
+    }
+    while (tail.length > 1 && (tail[0] as { role?: string }).role === 'tool') {
+      tail.shift();
+    }
+    return [...head, ...tail];
+  }
+
+  private buildChatBody(
+    provider: ProviderId,
+    model: string,
+    messages: unknown[],
+    defaultTemperature: number,
+    opts?: GenerationOptions,
+    extra?: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const isAfrikia = provider === 'afrikia';
+    const requestedMaxTokens = opts?.maxTokens;
+    const maxTokens = isAfrikia
+      ? Math.min(requestedMaxTokens ?? 4096, 6144)
+      : requestedMaxTokens;
+    return {
+      model,
+      messages: isAfrikia ? this.fitAfrikiaMessages(messages) : messages,
+      temperature: opts?.temperature ?? defaultTemperature,
+      ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
+      ...(isAfrikia ? { reasoning_effort: opts?.reasoningEffort ?? 'none' } : {}),
+      ...extra,
+    };
   }
 
   private createAbortSignal(timeoutMs: number): AbortSignal {
@@ -324,12 +405,16 @@ export class AiGatewayService {
           method: 'POST',
           headers,
           signal: watchdog.signal,
-          body: JSON.stringify({
-            model: m,
-            messages: [{ role: 'user', content: normalizePromptContent(prompt) }],
-            stream: true,
-            temperature: 0.7,
-          }),
+          body: JSON.stringify(
+            this.buildChatBody(
+              candidate.provider,
+              m,
+              [{ role: 'user', content: normalizePromptContent(prompt) }],
+              0.7,
+              undefined,
+              { stream: true },
+            ),
+          ),
         });
 
         if (!res.ok || !res.body) {
@@ -430,12 +515,9 @@ export class AiGatewayService {
           method: 'POST',
           headers,
           signal: this.createAbortSignal(AiGatewayService.NON_STREAMING_LLM_TIMEOUT_MS),
-          body: JSON.stringify({
-            model: m,
-            messages,
-            stream: false,
-            temperature: 0.7,
-          }),
+          body: JSON.stringify(
+            this.buildChatBody(candidate.provider, m, messages, 0.7, undefined, { stream: false }),
+          ),
         });
 
         if (!res.ok) {
@@ -501,14 +583,12 @@ export class AiGatewayService {
           method: 'POST',
           headers,
           signal: watchdog.signal,
-          body: JSON.stringify({
-            model: m,
-            messages,
-            stream: true,
-            stream_options: { include_usage: true },
-            temperature: opts?.temperature ?? 0.7,
-            ...(opts?.maxTokens ? { max_tokens: opts.maxTokens } : {}),
-          }),
+          body: JSON.stringify(
+            this.buildChatBody(candidate.provider, m, messages, 0.7, opts, {
+              stream: true,
+              stream_options: { include_usage: true },
+            }),
+          ),
         });
 
         if (!res.ok || !res.body) {
@@ -631,16 +711,14 @@ export class AiGatewayService {
           method: 'POST',
           headers,
           signal: watchdog.signal,
-          body: JSON.stringify({
-            model: m,
-            messages,
-            tools,
-            tool_choice: 'auto',
-            stream: true,
-            stream_options: { include_usage: true },
-            temperature: opts?.temperature ?? 0.3,
-            ...(opts?.maxTokens ? { max_tokens: opts.maxTokens } : {}),
-          }),
+          body: JSON.stringify(
+            this.buildChatBody(candidate.provider, m, messages, 0.3, opts, {
+              tools,
+              tool_choice: 'auto',
+              stream: true,
+              stream_options: { include_usage: true },
+            }),
+          ),
         });
 
         if (!res.ok || !res.body) {
@@ -913,14 +991,13 @@ export class AiGatewayService {
           method: 'POST',
           headers,
           signal: this.createAbortSignal(AiGatewayService.NON_STREAMING_LLM_TIMEOUT_MS),
-          body: JSON.stringify({
-            model: m,
-            messages,
-            tools,
-            tool_choice: 'auto',
-            stream: false,
-            temperature: 0.3,
-          }),
+          body: JSON.stringify(
+            this.buildChatBody(candidate.provider, m, messages, 0.3, undefined, {
+              tools,
+              tool_choice: 'auto',
+              stream: false,
+            }),
+          ),
         });
 
         if (!res.ok) {

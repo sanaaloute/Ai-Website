@@ -190,7 +190,7 @@ When the plan involves any non-trivial API usage, you MUST look up the current d
 - `docs_context7_query` — fetch docs for a Context7 library ID and query.
 - `docs_framework` — fetch docs for react, vite, node, pocketbase, or playwright.
 - `docs_react`, `docs_vite`, `docs_node`, `docs_pocketbase`, `docs_playwright` — framework shortcuts.
-- `docs_shadcn`, `docs_tailwind`, `docs_framer_motion`, `docs_zod`, `docs_react_hook_form`, `docs_supabase_js`, `docs_stripe` — library shortcuts.
+- `docs_shadcn`, `docs_tailwind`, `docs_framer_motion`, `docs_zod`, `docs_react_hook_form`, `docs_supabase_js`, `docs_yengapay` — library shortcuts (use `docs_yengapay` for all payment integrations; never Stripe/Paddle/CinetPay).
 
 Call the relevant tool, then incorporate the exact API names and signatures into your steps. Do not invent APIs.
 
@@ -284,7 +284,7 @@ For online stores, the fixed schema includes:
 
 - `products` — name, slug, price, stock, description, images (file[], max 10), category (relation), status (active/draft/archived)
 - `categories` — name, slug, image (file)
-- `orders` — user (relation), status (pending/paid/shipped/cancelled), total, stripe_payment_intent_id, items (json)
+- `orders` — user (relation), status (pending/paid/shipped/cancelled), total (integer XOF), yengapay_reference, yengapay_intent_id, items (json)
 - `order_items` — order (relation), product (relation), qty, price
 - `reviews` — product (relation), user (relation), rating (1-5), comment
 - `users` — built-in auth, extended with name, role (customer/admin), phone, address
@@ -294,8 +294,8 @@ Plan these features for e-commerce sites:
 - Product listing with `filter: 'status = "active"'` and category filtering.
 - Product detail page with real-time stock subscription.
 - Cart stored in `localStorage`.
-- Checkout creates an `orders` record with status `"pending"`, then initiates Stripe payment.
-- Post-payment, update the order status to `"paid"` and store the Stripe payment intent ID.
+- Checkout creates an `orders` record with status `"pending"` and server-computed XOF prices, then calls a server-only route that creates a YengaPay PaymentIntent (`POST /api/v1/groups/{groupId}/payment-intent/{projectId}` with `x-api-key` from server env) and redirects to `checkoutPageUrlWithPaymentToken`.
+- Never mark an order `"paid"` from client code or browser redirect. Confirm via the server webhook (`x-webhook-hash` HMAC-SHA256 of raw body) or server-side YengaPay status lookup (`transactionStatus === "DONE"`), verifying reference and amount idempotently. Offer a WhatsApp order fallback (`+226` phone format). Call `docs_yengapay` for the exact contract.
 - User authentication (sign up / sign in) with the `users` collection.
 - **Admin product management**: `/admin/products` list, create, edit, delete products; `/admin/categories` manage categories.
 

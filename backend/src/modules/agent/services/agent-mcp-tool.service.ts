@@ -167,11 +167,11 @@ export class AgentMcpToolService {
         },
       }),
       new DynamicStructuredTool({
-        name: 'docs_stripe',
-        description: 'Fetch current Stripe.js documentation (elements, payment intents, checkout).',
-        schema: singleFrameworkDocsSchema('Stripe.js'),
+        name: 'docs_yengapay',
+        description: 'Fetch verified YengaPay Mobile Money API guide for Burkina Faso (hosted payment intents, XOF, HMAC webhooks, status checks).',
+        schema: singleFrameworkDocsSchema('YengaPay Mobile Money'),
         func: async (args) => {
-          const result = await this.docs.stripeDocs(args);
+          const result = await this.docs.yengapayDocs(args);
           return result.content.map((c) => c.text).join('\n');
         },
       }),

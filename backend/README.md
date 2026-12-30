@@ -20,41 +20,60 @@ npm run build
 npm run start:prod
 ```
 
-## Docker
+## Local development without cloud Supabase (recommended)
+
+Start local PostgreSQL + local PostgREST (REST compatibility for Supabase queries)
++ Redis, apply all Prisma migrations, then run backend + worker on one process
+connected to Afrikia's local LLM gateway:
 
 ```bash
-docker compose up --build
+# From repository root (once — downloads PostgREST binary into .local-bin):
+npm run setup:local --prefix backend
+
+# Start backend API + worker on port 4000 (uses local Postgres, local auth JWTs,
+# filesystem storage in .local-storage/, Afrikia on 127.0.0.1:4010, and sandbox
+# YengaPay credentials if YENGAPAY_* or sibling Yawoto/.env are present):
+npm run start:local --prefix backend
+
+# Frontend (same-origin /api proxy to local backend):
+cd frontend
+BACKEND_INTERNAL_URL=http://127.0.0.1:4000 NEXT_PUBLIC_BACKEND_URL= npm run dev
+```
+
+In `LOCAL_POSTGRES=true` mode:
+- Sign-up, sign-in, refresh, signout and password change use `LocalAuthService` against local `auth.users` + `auth.local_sessions` (JWT verified with `LOCAL_AUTH_JWT_SECRET`).
+- All existing Supabase `.from(...)` queries go to local PostgREST (`SupabaseService` rewrites `/rest/v1/` URLs), with service-role JWT bypassing RLS on loopback.
+- File/snapshot storage uses local filesystem storage (`LOCAL_STORAGE_DIR`), and ZIP downloads use HMAC-signed `/api/storage/local-zip` URLs.
+- Only unauthenticated email password-recovery links still require an external mail/Supabase auth service.
+
+### Optional Docker container override
+
+`docker-compose.local.yml` is an override for `docker-compose.yml` that also adds a local `postgrest` service on the internal network:
+
+```bash
+npm run setup:local --prefix backend # ensures .local-bin/postgrest exists
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build postgres postgrest redis backend worker
 ```
 
 ## Required environment variables
 
-The following are validated on startup and the app will fail fast if missing:
+- In normal (cloud) mode: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`. `E2B_API_KEY` enables cloud sandboxes.
+- In local mode (`LOCAL_POSTGRES=true`): `DATABASE_URL` (local Postgres), `REDIS_URL`, `LOCAL_AUTH_JWT_SECRET` (or local default). Supabase env vars are not required.
 
-- `SUPABASE_URL` (or `NEXT_PUBLIC_SUPABASE_URL`)
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `E2B_API_KEY`
-
-Optional integrations become real SDK calls when configured:
-
-- Supabase (`@supabase/supabase-js`)
-- E2B (`e2b`)
-- Paddle (`@paddle/paddle-node-sdk`)
-- GitCC/GitLab OAuth
-- OpenHost / Coolify
+Optional integrations become real calls when configured:
+- Afrikia (`AFRIKIA_API_KEY`, `AFRIKIA_BASE_URL`, OpenAI-compatible local models via `AI_PROVIDER_PRIORITY=afrikia`)
+- YengaPay Mobile Money REST (`YENGAPAY_API_KEY`, `YENGAPAY_GROUP_ID`, `YENGAPAY_PROJECT_ID`, `YENGAPAY_WEBHOOK_SECRET`, `YENGAPAY_ENVIRONMENT=sandbox|production`)
+- E2B (`e2b`), OpenHost / Coolify, GitHub OAuth
 
 ## Implemented routes
 
 - Health: `GET /health`, `GET /live`, `GET /ready`
-- Agent / Generation: `/api/agent-stream`, `/api/chat`, `/api/analyze-edit-intent`, `/api/apply-ai-code-stream`, `/api/code/component`, `/api/code/page`, `/api/design/tokens`, `/api/spec/summarize`, `/api/spec/ui-ux-blueprint`, `/api/project/file-plan`
-- Sandbox Lifecycle: `/api/create-ai-sandbox-v2`, `/api/kill-sandbox`, `/api/sandbox-renew`, `/api/sandbox-status`, `/api/sandbox-logs`, `/api/sandbox-snapshot`, `/api/restart-preview`, `/api/run-command-v2`, `/api/install-packages-v2`, `/api/get-sandbox-files`, `/api/get-sandbox-files-binary`, `/api/get-sandbox-pocketbase-info`, `/api/preview-health`, `/api/monitor-preview-logs`, `/api/report-preview-error`, `/api/check-preview-errors`, `/api/preview-inline-text`
-- PocketBase (e-commerce backend): `/api/pocketbase/template`, `/api/pocketbase/prepare-deploy`, `/api/pocketbase/info`
-- E2B Management: `/api/e2b/attach`, `/api/e2b/clone-repo`, `/api/e2b/sandboxes`, `/api/e2b/terminate`
-- Project Persistence: `/api/projects`, `/api/projects/save`, `/api/projects/open`, `/api/projects/restore-local`, `/api/create-zip`, `/api/download-repo`
-- Integrations: `/api/gitcc/gitlab/authorize`, `/api/gitcc/gitlab/callback`, `/api/gitcc/gitlab/status`, `/api/gitcc/push`, `/api/openhost/check-domain`, `/api/openhost/deploy`, `/api/openhost/deploy-pocketbase`, `/api/openhost/status`, `/api/integrations/user-supabase/*`
-- Billing: `/api/checkout`, `/api/billing/portal`, `/api/billing/sync-checkout-session`, `/api/paddle/webhook`
-- User / Account: `/api/profile`, `/api/ai-website-api-key`, `/api/conversation-state`
-- Auth: `/api/auth/session`, `/api/reset`
-- Utilities: `/api/screenshot`
+- Site Studio & generation: `/api/site-builder/*`, `/api/projects/:id/site/*`, `/api/projects/:id/domains/*`
+- Public storefront & hosting: `/sites/*`, `/site-assets/*`, `/api/public/sites/*`, `/api/public/orders/:reference/status`
+- Merchant YengaPay & orders: `/api/projects/:id/payments/*`, `/api/projects/:id/orders*`, `/api/projects/:id/submissions*`
+- Agent / Generation (legacy E2B code builder, available via `/generation?legacy=1`): `/api/agent-stream`, `/api/chat`, etc.
+- Billing: `/api/checkout`, `/api/billing/plans`, `/api/payments/:reference/status`, `/api/billing/sync-checkout-session`, `/api/webhooks/yengapay`
+- User / Account & Auth: `/api/profile`, `/api/auth/session`, `/api/auth/signin`, `/api/auth/signup`, `/api/auth/refresh`, `/api/auth/signout`
 
 ## PocketBase e-commerce deployments
 

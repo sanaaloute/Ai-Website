@@ -13,6 +13,7 @@ jest.mock('@/lib/supabase-jwt.service', () => ({
 import { AuthGuard } from './auth.guard';
 import { SupabaseService } from '@/lib/supabase.service';
 import { RedisService } from '@/lib/redis.service';
+import { PrismaService } from '@/lib/prisma.service';
 import { resetEnvCache } from '@/config/env';
 
 const BASE_ENV: Record<string, string> = {
@@ -48,6 +49,7 @@ describe('AuthGuard', () => {
   const savedEnv = { ...process.env };
   let redisClient: ReturnType<typeof fakeRedisClient>;
   let supabase: ReturnType<typeof supabaseWithProfile>;
+  let prisma: { users: { findUnique: jest.Mock } };
   let guard: AuthGuard;
 
   const user = { id: 'u1', email: 'u1@example.com' };
@@ -59,10 +61,13 @@ describe('AuthGuard', () => {
     jest.clearAllMocks();
     redisClient = fakeRedisClient();
     supabase = supabaseWithProfile({ id: 'u1' });
+    prisma = { users: { findUnique: jest.fn(async () => ({ id: 'u1' })) } };
     guard = new AuthGuard(
       supabase as unknown as SupabaseService,
       { getClient: () => redisClient } as unknown as RedisService,
+      prisma as unknown as PrismaService,
     );
+    delete process.env.LOCAL_POSTGRES;
   });
 
   afterAll(() => {
@@ -131,6 +136,7 @@ describe('AuthGuard', () => {
     guard = new AuthGuard(
       supabase as unknown as SupabaseService,
       { getClient: () => redisClient } as unknown as RedisService,
+      prisma as unknown as PrismaService,
     );
 
     const err = await guard.canActivate(ctx({ ...bearerReq })).catch((e) => e);
@@ -156,5 +162,18 @@ describe('AuthGuard', () => {
     const req = { headers: { cookie: 'lc_access_token=cookie-token; other=1' } };
     await expect(guard.canActivate(ctx(req))).resolves.toBe(true);
     expect(mockVerifyAccessToken).toHaveBeenCalledWith('cookie-token');
+  });
+
+  it('checks local PostgreSQL for the profile in local mode', async () => {
+    process.env.LOCAL_POSTGRES = 'true';
+    mockVerifyAccessToken.mockResolvedValue(user);
+
+    await expect(guard.canActivate(ctx({ ...bearerReq }))).resolves.toBe(true);
+
+    expect(prisma.users.findUnique).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      select: { id: true },
+    });
+    expect(supabase.__mocks.from).not.toHaveBeenCalled();
   });
 });

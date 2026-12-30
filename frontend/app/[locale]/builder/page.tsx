@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false }
 };
 
-/** Canonical builder lives at `/generation`; keep `/builder` as a short URL. */
+/** Canonical builder lives at `/studio`; keep `/builder` as a short URL. */
 export default function BuilderPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = use(params);
   setRequestLocale(locale);
-  redirect("/generation");
+  redirect(`/${locale}/studio`);
 }

@@ -103,9 +103,9 @@ export class IntegrationController {
       const accessCookie = this.parseCookie(req.headers.cookie ?? '', env().accessTokenCookieName);
       if (accessCookie) {
         try {
-          const { data: userData } = await this.supabase.admin.auth.getUser(accessCookie);
-          if (userData.user) {
-            await this.tokens.upsert(userData.user.id, GITHUB_PROVIDER, token.access_token, token.refresh_token);
+          const authUser = await this.supabase.verifyAccessToken(accessCookie);
+          if (authUser) {
+            await this.tokens.upsert(authUser.id, GITHUB_PROVIDER, token.access_token, token.refresh_token);
           }
         } catch (storeErr) {
           this.logger.warn(

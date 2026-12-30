@@ -44,7 +44,7 @@ export interface Order extends RecordModel {
   user: string;
   status: 'pending' | 'paid' | 'shipped' | 'cancelled';
   total: number;
-  stripe_payment_intent_id?: string;
+  yengapay_reference?: string;
   items: OrderItem[];
   expand?: { user?: User };
 }
@@ -163,10 +163,11 @@ export async function createOrder(items: OrderItem[], total: number) {
   });
 }
 
-export async function updateOrderPayment(orderId: string, paymentIntentId: string) {
+export async function attachOrderPaymentReference(orderId: string, reference: string) {
+  // Never mark an order 'paid' in browser code. Only our server route/webhook
+  // verifies YengaPay (HMAC or status API) before flipping status to 'paid'.
   return pb.collection('orders').update<Order>(orderId, {
-    status: 'paid',
-    stripe_payment_intent_id: paymentIntentId,
+    yengapay_reference: reference,
   });
 }
 

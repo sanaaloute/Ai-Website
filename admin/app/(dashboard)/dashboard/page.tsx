@@ -174,7 +174,7 @@ export default function DashboardPage() {
               <YAxis
                 tick={{ fill: "#64748B", fontSize: 12 }}
                 stroke="rgba(255,255,255,0.1)"
-                tickFormatter={(v) => `$${v / 1000}k`}
+                tickFormatter={(v) => `${Math.round(v / 1000)}k`}
               />
               <Tooltip
                 contentStyle={{

@@ -1,4 +1,24 @@
 import { Logger } from '@nestjs/common';
+import { resolve } from 'node:path';
+
+const DEFAULT_LOCAL_AUTH_SECRET = 'local-only-auth-secret-change-me-32chars';
+
+export function isLocalPostgresEnabled(): boolean {
+  return process.env.LOCAL_POSTGRES === 'true';
+}
+
+export function getLocalAuthJwtSecret(): string {
+  const configured = process.env.LOCAL_AUTH_JWT_SECRET;
+  if (configured && configured.length >= 32) return configured;
+  if (isLocalPostgresEnabled() && (process.env.NODE_ENV ?? 'development') !== 'production') {
+    return DEFAULT_LOCAL_AUTH_SECRET;
+  }
+  return configured ?? '';
+}
+
+export function getLocalPostgrestUrl(): string {
+  return (process.env.LOCAL_POSTGREST_URL ?? 'http://127.0.0.1:54321').replace(/\/+$/, '');
+}
 
 const logger = new Logger('EnvConfig');
 
@@ -83,14 +103,23 @@ export interface Env {
   /** Grace window: renew only sandboxes seen alive within this many ms. */
   sandboxLivenessGraceMs: number;
 
+  localPostgres: boolean;
+  localPostgrestUrl: string;
+  localAuthJwtSecret: string;
+  localStorageDir: string;
+
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseServiceRoleKey: string;
 
-  paddleApiKey: string;
-  paddleWebhookSecret: string;
-  paddleEnvironment: 'sandbox' | 'production';
-  paddlePrices: Record<string, string | undefined>;
+  yengapayApiKey: string;
+  yengapayGroupId: string;
+  yengapayProjectId: string;
+  yengapayWebhookSecret: string;
+  yengapayEnvironment: 'sandbox' | 'production';
+  yengapayBaseUrl: string;
+  /** Public base URL where YengaPay can reach /api/webhooks/yengapay and /sites/*. */
+  publicApiUrl: string;
 
   githubClientId: string;
   githubClientSecret: string;
@@ -132,7 +161,7 @@ export interface Env {
 
   tokenEncryptionKey?: string;
 
-  /** Enables dev-only stubs (fake GitHub/Paddle success). Ignored in production. */
+  /** Enables dev-only stubs (non-production only). Ignored in production. */
   allowDevStubs: boolean;
 
   redisUrl: string;
@@ -156,21 +185,33 @@ export interface Env {
 }
 
 export function buildEnv(): Env {
-  const supabaseUrl = requireEnv('SUPABASE_URL', ['NEXT_PUBLIC_SUPABASE_URL']);
+  const nodeEnv = getEnv('NODE_ENV') ?? 'development';
+  const localPostgres = isLocalPostgresEnabled();
+  const supabaseUrl = localPostgres
+    ? (getEnv('LOCAL_SUPABASE_URL') ?? 'http://127.0.0.1:54321')
+    : requireEnv('SUPABASE_URL', ['NEXT_PUBLIC_SUPABASE_URL']);
   const supabaseAnonKey = getEnv('SUPABASE_ANON_KEY', ['NEXT_PUBLIC_SUPABASE_ANON_KEY']) ?? '';
-  const supabaseServiceRoleKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
-  const e2bApiKey = requireEnv('E2B_API_KEY');
-  // Paddle is OPTIONAL: when the keys are absent the app boots with billing
-  // disabled (checkout/portal return 503 unless ALLOW_DEV_STUBS=true outside
-  // production). Set PADDLE_API_KEY (+ PADDLE_WEBHOOK_SECRET) to enable.
-  const paddleApiKey = getEnv('PADDLE_API_KEY') ?? '';
-  const paddleWebhookSecret = getEnv('PADDLE_WEBHOOK_SECRET') ?? '';
-  const paddleEnvironment = (getEnv('PADDLE_ENVIRONMENT') ?? 'sandbox') as 'sandbox' | 'production';
-  if (!paddleApiKey) logger.warn('Paddle disabled: PADDLE_API_KEY not set (billing off)');
+  const supabaseServiceRoleKey = localPostgres
+    ? (getEnv('SUPABASE_SERVICE_ROLE_KEY') ?? 'local-service-role')
+    : requireEnv('SUPABASE_SERVICE_ROLE_KEY');
+  const e2bApiKey = getEnv('E2B_API_KEY') ?? '';
+  if (!e2bApiKey) logger.warn('E2B_API_KEY not set (E2B sandbox operations disabled)');
+  // YengaPay platform subscription checkout is optional at boot: generated-site
+  // merchants configure their own YengaPay keys per project in the dashboard.
+  const yengapayApiKey = getEnv('YENGAPAY_API_KEY', ['YENGAPAY_PLATFORM_API_KEY']) ?? '';
+  const yengapayGroupId = getEnv('YENGAPAY_GROUP_ID', ['YENGAPAY_PLATFORM_GROUP_ID']) ?? '';
+  const yengapayProjectId = getEnv('YENGAPAY_PROJECT_ID', ['YENGAPAY_PLATFORM_PROJECT_ID']) ?? '';
+  const yengapayWebhookSecret = getEnv('YENGAPAY_WEBHOOK_SECRET', ['YENGAPAY_PLATFORM_WEBHOOK_SECRET']) ?? '';
+  const yengapayEnvRaw = (getEnv('YENGAPAY_ENVIRONMENT') ?? 'sandbox').trim().toLowerCase();
+  const yengapayEnvironment = (['production', 'prod', 'live'].includes(yengapayEnvRaw) ? 'production' : 'sandbox') as
+    | 'sandbox'
+    | 'production';
+  if (!yengapayApiKey || !yengapayGroupId || !yengapayProjectId) {
+    logger.warn('Platform YengaPay checkout disabled (set YENGAPAY_API_KEY, YENGAPAY_GROUP_ID, YENGAPAY_PROJECT_ID)');
+  }
 
   const redisUrl = requireEnv('REDIS_URL');
 
-  const nodeEnv = getEnv('NODE_ENV') ?? 'development';
   const adminJwtSecret = getEnv('ADMIN_JWT_SECRET') ?? 'change-me-in-production';
   const tokenEncryptionKey = getEnv('TOKEN_ENCRYPTION_KEY');
 
@@ -186,7 +227,7 @@ export function buildEnv(): Env {
     }
     // All AI calls run on platform-owned provider keys (BYOK removed): refuse
     // to boot a production instance that cannot make a single AI call.
-    const platformKeyVars = ['TOKENFREE_API_KEY', 'OPENROUTER_API_KEY', 'OLLAMA_CLOUD_API_KEY', 'KIE_AI_API_KEY'];
+    const platformKeyVars = ['AFRIKIA_API_KEY', 'TOKENFREE_API_KEY', 'OPENROUTER_API_KEY', 'OLLAMA_CLOUD_API_KEY', 'KIE_AI_API_KEY'];
     if (!platformKeyVars.some((name) => getEnv(name))) {
       throw new Error(`At least one platform AI provider key must be set in production (accepted: ${platformKeyVars.join(', ')})`);
     }
@@ -208,16 +249,6 @@ export function buildEnv(): Env {
     const token = getEnv('OPENHOST_API_TOKEN');
     if (token) logger.log(`Deploy provider: openhost (enabled, ${getEnv('OPENHOST_API_URL') ?? 'http://openhost:8080'})`);
     else logger.warn('Deploy provider: openhost (disabled: missing OPENHOST_API_TOKEN)');
-  }
-
-  const priceKeys = [
-    'BASIC_MONTHLY', 'BASIC_YEARLY', 'BASIC_ONETIME', 'BASIC_ONE_TIME',
-    'STANDARD_MONTHLY', 'STANDARD_YEARLY', 'STANDARD_ONETIME', 'STANDARD_ONE_TIME',
-    'PRO_MONTHLY', 'PRO_YEARLY', 'PRO_ONETIME', 'PRO_ONE_TIME',
-  ];
-  const paddlePrices: Record<string, string | undefined> = {};
-  for (const key of priceKeys) {
-    paddlePrices[key] = getEnv(`PADDLE_PRICE_${key}`, [`NEXT_PUBLIC_PADDLE_PRICE_${key}`]);
   }
 
   return {
@@ -264,14 +295,22 @@ export function buildEnv(): Env {
     e2bApiKey,
     sandboxLivenessGraceMs: parseInt(getEnv('SANDBOX_LIVENESS_GRACE_MS') ?? '900000', 10),
 
+    localPostgres,
+    localPostgrestUrl: getLocalPostgrestUrl(),
+    localAuthJwtSecret: getLocalAuthJwtSecret(),
+    localStorageDir: resolve(getEnv('LOCAL_STORAGE_DIR') ?? '.local-storage'),
+
     supabaseUrl,
     supabaseAnonKey,
     supabaseServiceRoleKey,
 
-    paddleApiKey,
-    paddleWebhookSecret,
-    paddleEnvironment,
-    paddlePrices,
+    yengapayApiKey,
+    yengapayGroupId,
+    yengapayProjectId,
+    yengapayWebhookSecret,
+    yengapayEnvironment,
+    yengapayBaseUrl: (getEnv('YENGAPAY_BASE_URL') ?? 'https://api.yengapay.com').replace(/\/+$/, ''),
+    publicApiUrl: (getEnv('PUBLIC_API_URL') ?? (localPostgres ? 'http://127.0.0.1:4000' : getEnv('APP_URL') ?? 'http://localhost:4000')).replace(/\/+$/, ''),
 
     githubClientId: getEnv('GITHUB_CLIENT_ID', ['NEXT_PUBLIC_GITHUB_APP_ID']) ?? '',
     githubClientSecret: getEnv('GITHUB_CLIENT_SECRET', ['NEXT_PUBLIC_GITHUB_APP_SECRET']) ?? '',

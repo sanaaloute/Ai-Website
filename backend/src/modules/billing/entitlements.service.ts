@@ -112,6 +112,35 @@ export class EntitlementsService {
       .select('subscribed, subscription_type')
       .eq('id', userId)
       .single();
+    if (data?.subscribed && data?.subscription_type && data.subscription_type !== 'trial') {
+      // Prepaid YengaPay periods expire at current_period_end. Guard with
+      // optional access so lightweight unit-test mocks without `subscriptions`
+      // keep their original behavior.
+      try {
+        const subDelegate = (this.prisma as unknown as {
+          subscriptions?: { findFirst?: (args: unknown) => Promise<{ current_period_end?: Date | null; cancel_at_period_end?: boolean | null } | null> };
+          users?: { updateMany?: (args: unknown) => Promise<unknown> };
+        }).subscriptions;
+        if (subDelegate?.findFirst) {
+          const now = new Date();
+          const activeSub = await subDelegate.findFirst({
+            where: { user_id: userId, status: 'active', OR: [{ current_period_end: null }, { current_period_end: { gt: now } }] },
+            orderBy: { current_period_end: 'desc' },
+          });
+          if (!activeSub) {
+            await (this.prisma as unknown as {
+              users?: { updateMany?: (args: unknown) => Promise<unknown> };
+            }).users?.updateMany?.({
+              where: { id: userId },
+              data: { subscribed: false, subscription_type: 'trial', updated_at: now },
+            });
+            return 'trial';
+          }
+        }
+      } catch {
+        // Do not lock paying users out on a transient lookup error.
+      }
+    }
     return planFromSubscription(data?.subscribed, data?.subscription_type);
   }
 

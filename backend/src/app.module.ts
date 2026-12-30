@@ -20,6 +20,7 @@ import { PocketbaseModule } from './modules/pocketbase/pocketbase.module';
 import { DatabaseModule } from './modules/database/database.module';
 import { JobQueueModule } from './modules/job-queue/job-queue.module';
 import { TemplatesModule } from './modules/templates/templates.module';
+import { SiteBuilderModule } from './modules/site-builder/site-builder.module';
 
 @Module({
   imports: [
@@ -43,6 +44,8 @@ import { TemplatesModule } from './modules/templates/templates.module';
     DatabaseModule,
     JobQueueModule,
     TemplatesModule,
+    // Imported last: contains the Host-header custom-domain catch-all controller.
+    SiteBuilderModule,
   ],
   providers: [
     // Global per-IP rate limiting (Redis fixed window; skips /health|/live|/ready).

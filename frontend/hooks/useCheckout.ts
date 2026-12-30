@@ -9,7 +9,9 @@ export function useCheckout() {
 
   const checkout = useCallback(
     async (params: {
-      priceId: string;
+      plan?: 'basic' | 'standard' | 'pro';
+      interval?: 'month' | 'year';
+      priceId?: string;
       billingMode?: string;
       successUrl: string;
       cancelUrl: string;
@@ -18,16 +20,28 @@ export function useCheckout() {
       setError(null);
       try {
         const result = await createCheckoutSession({
-          ...params,
-          billingMode: params.billingMode ?? 'subscription',
+          plan: params.plan,
+          interval: params.interval ?? 'month',
+          priceId: params.priceId,
+          billingMode: params.billingMode ?? 'payment',
+          successUrl: params.successUrl,
+          cancelUrl: params.cancelUrl,
         });
         if (!result.ok) {
-          setError(result.error || "Failed to create checkout session.");
+          setError(result.error || "Impossible de lancer le paiement Mobile Money.");
           return null;
+        }
+        if (result.data.reference && typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem('aiw_last_sub_payment', result.data.reference);
+            window.sessionStorage.setItem('aiw_last_sub_payment', result.data.reference);
+          } catch {
+            // storage optional
+          }
         }
         return result.data.url;
       } catch {
-        setError("Network error creating checkout session.");
+        setError("Erreur réseau lors de la création du paiement YengaPay.");
         return null;
       } finally {
         setLoading(false);
@@ -36,18 +50,22 @@ export function useCheckout() {
     []
   );
 
-  const syncSession = useCallback(async (sessionId: string): Promise<boolean> => {
+  const syncSession = useCallback(async (referenceOrSessionId?: string): Promise<boolean> => {
     setLoading(true);
     setError(null);
     try {
-      const result = await syncCheckoutSession({ sessionId, transactionId: sessionId });
+      const result = await syncCheckoutSession({
+        reference: referenceOrSessionId,
+        sessionId: referenceOrSessionId,
+        transactionId: referenceOrSessionId,
+      });
       if (!result.ok) {
-        setError(result.error || "Failed to sync checkout session.");
+        setError(result.error || "Impossible de vérifier le paiement.");
         return false;
       }
-      return result.data.ok;
+      return Boolean(result.data.ok);
     } catch {
-      setError("Network error syncing checkout session.");
+      setError("Erreur réseau lors de la vérification du paiement.");
       return false;
     } finally {
       setLoading(false);

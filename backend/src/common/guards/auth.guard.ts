@@ -2,8 +2,9 @@ import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedExceptio
 import { SupabaseService } from '@/lib/supabase.service';
 import { SupabaseJwtService } from '@/lib/supabase-jwt.service';
 import { RedisService } from '@/lib/redis.service';
-import { env } from '@/config/env';
+import { env, isLocalPostgresEnabled } from '@/config/env';
 import { RequestWithUser } from '@/types';
+import { PrismaService } from '@/lib/prisma.service';
 
 /** How long a positive "profile row exists" result is cached in Redis. */
 const PROFILE_CACHE_TTL_SECONDS = 60;
@@ -16,6 +17,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly redisService: RedisService,
+    private readonly prisma: PrismaService,
   ) {
     // Instantiated directly (not via DI) because CoreModule is the only global
     // provider registry and this keeps the change scoped to the guards.
@@ -59,6 +61,20 @@ export class AuthGuard implements CanActivate {
       }
     } catch (err) {
       this.logger.warn(`Profile cache read failed: ${err instanceof Error ? err.message : err}`);
+    }
+
+    if (isLocalPostgresEnabled()) {
+      const profile = await this.prisma.users.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (!profile) return false;
+      try {
+        await this.redisService.getClient().set(cacheKey, '1', 'EX', PROFILE_CACHE_TTL_SECONDS);
+      } catch {
+        // Cache write failure is non-fatal.
+      }
+      return true;
     }
 
     const { data: profile, error: profileError } = await this.supabase.admin

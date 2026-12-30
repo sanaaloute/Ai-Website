@@ -27,7 +27,7 @@ When running locally with `npm run dev`, Next.js reads `.env.local` from this di
 NEXT_PUBLIC_BACKEND_URL=http://localhost:4000
 ```
 
-> **Note:** All other configuration (Supabase, AI provider keys, Paddle, E2B, GitLab OAuth, etc.) lives in the backend. The frontend only talks to the backend via `NEXT_PUBLIC_BACKEND_URL`.
+> **Note:** All other configuration (Supabase, AI provider keys, YengaPay, E2B, GitLab OAuth, etc.) lives in the backend. The frontend only talks to the backend via `NEXT_PUBLIC_BACKEND_URL`.
 
 ### 3) Run the app
 ```bash

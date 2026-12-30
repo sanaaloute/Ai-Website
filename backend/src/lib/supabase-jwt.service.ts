@@ -3,7 +3,7 @@ import { User } from '@supabase/supabase-js';
 import { createRemoteJWKSet, jwtVerify, JWTVerifyGetKey, JWTPayload } from 'jose';
 import * as jwt from 'jsonwebtoken';
 import { SupabaseService } from './supabase.service';
-import { env } from '@/config/env';
+import { env, getLocalAuthJwtSecret, isLocalPostgresEnabled } from '@/config/env';
 
 /** Small leeway for exp/nbf so minor clock drift doesn't reject valid sessions. */
 const CLOCK_TOLERANCE_SECONDS = 30;
@@ -44,11 +44,32 @@ export class SupabaseJwtService {
    * `admin.auth.getUser()`'s `data.user`), or null when the token is invalid.
    */
   async verifyAccessToken(token: string): Promise<User | null> {
+    if (isLocalPostgresEnabled()) {
+      return this.verifyLocalToken(token);
+    }
     const claims = (await this.verifyWithJwks(token)) ?? this.verifyWithLegacySecret(token);
     if (claims?.sub) {
       return this.buildUserFromClaims(claims);
     }
     return this.verifyViaSupabase(token);
+  }
+
+  private verifyLocalToken(token: string): User | null {
+    const secret = getLocalAuthJwtSecret();
+    if (!secret || secret.length < 32) return null;
+    try {
+      const payload = jwt.verify(token, secret, {
+        algorithms: ['HS256'],
+        issuer: 'ai-website-local',
+        audience: 'authenticated',
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
+      });
+      if (typeof payload === 'string' || typeof payload.sub !== 'string') return null;
+      return this.buildUserFromClaims(payload as SupabaseJwtClaims);
+    } catch (err) {
+      this.logger.debug(`Local JWT verification failed: ${err instanceof Error ? err.message : err}`);
+      return null;
+    }
   }
 
   private getJwks(): JWTVerifyGetKey {

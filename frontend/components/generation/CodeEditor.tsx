@@ -116,16 +116,16 @@ export default function CodeEditor({ sandboxId, filePath, fallbackContent, readO
 
   const handleBeforeMount: BeforeMount = useCallback((m) => {
     const compilerOptions = {
-      jsx: m.languages.typescript.JsxEmit.React,
+      jsx: m.typescript.JsxEmit.React,
       esModuleInterop: true,
       allowNonTsExtensions: true,
       allowJs: true,
     };
-    m.languages.typescript.typescriptDefaults.setCompilerOptions(compilerOptions);
-    m.languages.typescript.javascriptDefaults.setCompilerOptions(compilerOptions);
+    m.typescript.typescriptDefaults.setCompilerOptions(compilerOptions);
+    m.typescript.javascriptDefaults.setCompilerOptions(compilerOptions);
     // Sandboxed apps don't have their node_modules visible to the editor.
-    m.languages.typescript.typescriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2792] });
-    m.languages.typescript.javascriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2792] });
+    m.typescript.typescriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2792] });
+    m.typescript.javascriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2792] });
   }, []);
 
   const handleMount: OnMount = useCallback((editor, m) => {

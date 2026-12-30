@@ -30,7 +30,9 @@ const nextConfig = {
       process.env.BACKEND_INTERNAL_URL?.replace(/\/$/, "") || "http://backend:4000";
     return {
       afterFiles: [
-        { source: "/api/:path*", destination: `${backend}/api/:path*` }
+        { source: "/api/:path*", destination: `${backend}/api/:path*` },
+        { source: "/sites/:path*", destination: `${backend}/sites/:path*` },
+        { source: "/site-assets/:path*", destination: `${backend}/site-assets/:path*` }
       ]
     };
   },

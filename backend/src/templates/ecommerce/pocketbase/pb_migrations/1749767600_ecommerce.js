@@ -231,8 +231,8 @@ migrate(
         },
         {
           system: false,
-          id: 'ord_stripe_payment_intent_id',
-          name: 'stripe_payment_intent_id',
+          id: 'ord_yengapay_reference',
+          name: 'yengapay_reference',
           type: 'text',
           required: false,
           presentable: false,

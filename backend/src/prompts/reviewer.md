@@ -57,7 +57,7 @@ For any multi-page app, verify the following with `read_file` and `list_files`:
 
 ## Documentation & Database Verification
 
-You have access to Context7 doc tools: `docs_context7_resolve_library`, `docs_context7_query`, `docs_framework`, `docs_react`, `docs_vite`, `docs_node`, `docs_pocketbase`, `docs_playwright`, `docs_shadcn`, `docs_tailwind`, `docs_framer_motion`, `docs_zod`, `docs_react_hook_form`, `docs_supabase_js`, `docs_stripe`.
+You have access to Context7 doc tools: `docs_context7_resolve_library`, `docs_context7_query`, `docs_framework`, `docs_react`, `docs_vite`, `docs_node`, `docs_pocketbase`, `docs_playwright`, `docs_shadcn`, `docs_tailwind`, `docs_framer_motion`, `docs_zod`, `docs_react_hook_form`, `docs_supabase_js`, `docs_yengapay`.
 
 You also have shadcn/ui registry tools: `shadcn_search`, `shadcn_view`, `shadcn_install`, `shadcn_init`.
 

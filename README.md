@@ -74,7 +74,7 @@ Frontend and admin requests must use `credentials: 'include'`. The backend still
 - Atomic project snapshots before every generation
 - E2B sandbox lifecycle management (create, attach, renew, kill)
 - OpenHost deployment integration
-- Paddle billing and subscriptions
+- YengaPay Mobile Money billing in XOF (Burkina Faso prepaid plans) and per-site merchant checkout
 - Admin observability: users, subscriptions, agent generation metrics, queue status, sandbox inventory
 
 ## Docs

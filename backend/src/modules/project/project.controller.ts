@@ -21,7 +21,8 @@ import { E2BService, WORKDIR } from '@/lib/e2b.service';
 import { pLimit } from '@/lib/concurrency';
 import { ProjectService } from '@/modules/project/project.service';
 import { EntitlementsService } from '@/modules/billing/entitlements.service';
-import { env } from '@/config/env';
+import { env, isLocalPostgresEnabled } from '@/config/env';
+import { PrismaService } from '@/lib/prisma.service';
 import JSZip from 'jszip';
 
 // Concurrency for per-file storage uploads / sandbox restores.
@@ -50,10 +51,40 @@ export class ProjectController {
     private readonly idempotency: IdempotencyService,
     private readonly projectService: ProjectService,
     private readonly entitlements: EntitlementsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get('projects')
   async listProjects(@CurrentUser() user: User) {
+    if (isLocalPostgresEnabled()) {
+      const data = await this.prisma.projects.findMany({
+        where: { user_id: user.id },
+        select: {
+          id: true,
+          name: true,
+          updated_at: true,
+          vercel_project_id: true,
+          vercel_domain_url: true,
+          vercel_deployed_at: true,
+          github_repo_url: true,
+        },
+        orderBy: { updated_at: 'desc' },
+      });
+
+      const projects: ProjectSummary[] = data.map((p) => ({
+        projectId: p.id,
+        projectName: p.name,
+        updatedAt: p.updated_at.getTime(),
+        preview: null,
+        vercelProjectId: p.vercel_project_id,
+        vercelDomainUrl: p.vercel_domain_url,
+        vercelDeployedAt: p.vercel_deployed_at?.toISOString() ?? null,
+        githubRepoUrl: p.github_repo_url,
+      }));
+
+      return { success: true, projects };
+    }
+
     const { data, error } = await this.supabase.admin
       .from('projects')
       .select('id, name, updated_at, vercel_project_id, vercel_domain_url, vercel_deployed_at, github_repo_url')

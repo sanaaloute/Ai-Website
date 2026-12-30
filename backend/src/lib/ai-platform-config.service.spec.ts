@@ -76,7 +76,7 @@ describe('AiPlatformConfigService', () => {
     ]);
 
     const configs = svc.getProviderConfigs();
-    expect(configs.map((c) => c.id)).toEqual(['tokenfree', 'openrouter', 'ollama_cloud', 'kie_ai']);
+    expect(configs.map((c) => c.id)).toEqual(['tokenfree', 'openrouter', 'ollama_cloud', 'kie_ai', 'afrikia']);
     const tokenfree = configs.find((c) => c.id === 'tokenfree')!;
     expect(tokenfree.keySource).toBe('env');
     expect(tokenfree.models).toEqual(['kimi-k2.5', 'qwen-max']);
@@ -151,6 +151,7 @@ describe('AiPlatformConfigService', () => {
       ['tokenfree', 2],
       ['ollama_cloud', 3],
       ['kie_ai', 4],
+      ['afrikia', 5],
     ]);
   });
 

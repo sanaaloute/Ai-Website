@@ -5,13 +5,8 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatCurrency(value: number, locale = "en-US"): string {
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
+export function formatCurrency(value: number, _locale = "fr-FR"): string {
+  return `${Math.round(value || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`;
 }
 
 export function formatNumber(value: number, locale = "en-US"): string {

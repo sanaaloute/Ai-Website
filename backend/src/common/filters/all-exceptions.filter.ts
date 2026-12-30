@@ -39,10 +39,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       body = { success: false, error: exception.message };
     }
 
-    this.logger.error(
-      `${request.method} ${request.url} ${status} - ${body.error ?? 'unknown'}`,
-      exception instanceof Error ? exception.stack : undefined,
-    );
+    if (status >= 500) {
+      this.logger.error(
+        `${request.method} ${request.url} ${status} - ${body.error ?? 'unknown'}`,
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    } else {
+      this.logger.warn(`${request.method} ${request.url} ${status} - ${body.error ?? 'unknown'}`);
+    }
 
     // Report 5xx errors to Sentry (no-op when SENTRY_DSN is unset).
     if (sentryEnabled && status >= HttpStatus.INTERNAL_SERVER_ERROR) {

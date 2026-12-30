@@ -1,18 +1,21 @@
 /**
  * Subscription plan catalog — single source of truth for tiers, limits and
- * feature gating. Prices are display-only; actual billing uses the Paddle
- * price IDs from env (`PADDLE_PRICE_<TIER>_<MONTHLY|YEARLY>`).
+ * feature gating. Prices are in XOF (FCFA BCEAO) and charged server-side via
+ * YengaPay Mobile Money as prepaid plan periods (30 or 365 days). Mobile Money
+ * does not use silent card auto-debit: each renewal is confirmed by the user.
  *
  * Unsubscribed users fall into the free `trial` tier.
  */
 export type PlanId = 'trial' | 'basic' | 'standard' | 'pro';
+export const PLAN_CURRENCY = 'XOF' as const;
 
 export type PlanFeature =
   | 'github_push'
   | 'db_integration'
   | 'deploy'
   | 'custom_domain'
-  | 'templates';
+  | 'templates'
+  | 'yengapay_payments';
 
 export interface PlanLimits {
   /** null = unlimited */
@@ -48,7 +51,7 @@ export const LIFETIME_USAGE_PERIOD = '0000-00';
 export interface PlanDef {
   id: PlanId;
   label: string;
-  /** Display price in USD (monthly / yearly). 0 = free tier. */
+  /** Price in XOF / FCFA (monthly / yearly). 0 = free tier. */
   priceMonthly: number;
   priceYearly: number;
   features: PlanFeature[];
@@ -58,9 +61,10 @@ export interface PlanDef {
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
   github_push: 'Push to GitHub',
   db_integration: 'Database integration',
-  deploy: 'One-click deploy',
-  custom_domain: 'Custom domain',
-  templates: 'Pre-built templates',
+  deploy: 'Publication en un clic',
+  custom_domain: 'Nom de domaine personnalisé',
+  templates: 'Modèles professionnels locaux',
+  yengapay_payments: 'Paiements Mobile Money (YengaPay)',
 };
 
 /** Smallest paid plan that unlocks each feature (for upgrade prompts). */
@@ -68,8 +72,9 @@ export const FEATURE_REQUIRED_PLAN: Record<PlanFeature, PlanId> = {
   github_push: 'basic',
   db_integration: 'pro',
   deploy: 'basic',
-  custom_domain: 'pro',
-  templates: 'standard',
+  custom_domain: 'standard',
+  templates: 'basic',
+  yengapay_payments: 'basic',
 };
 
 const HOUR = 3600;
@@ -79,9 +84,9 @@ const HOUR = 3600;
  * Named constants so finance/product can tune them in one place.
  */
 export const TRIAL_TOKENS_PER_MONTH = 500_000;
-export const BASIC_TOKENS_PER_MONTH = 5_000_000;
-export const STANDARD_TOKENS_PER_MONTH = 20_000_000;
-export const PRO_TOKENS_PER_MONTH = 80_000_000;
+export const BASIC_TOKENS_PER_MONTH = 3_000_000;
+export const STANDARD_TOKENS_PER_MONTH = 10_000_000;
+export const PRO_TOKENS_PER_MONTH = 30_000_000;
 
 /**
  * New-project creations allowed per month per plan. Named constants so
@@ -110,14 +115,14 @@ export const PLANS: Record<PlanId, PlanDef> = {
   },
   basic: {
     id: 'basic',
-    label: 'Basic',
-    priceMonthly: 9.9,
-    priceYearly: 108.9,
-    features: ['github_push', 'deploy'],
+    label: 'Essentiel',
+    priceMonthly: 5_000,
+    priceYearly: 50_000,
+    features: ['github_push', 'deploy', 'templates', 'yengapay_payments'],
     limits: {
-      generationsPerMonth: 10,
+      generationsPerMonth: 15,
       generationsLifetime: null,
-      sandboxSecondsPerMonth: 200 * HOUR,
+      sandboxSecondsPerMonth: 50 * HOUR,
       maxProjects: 3,
       projectsPerMonth: BASIC_PROJECTS_PER_MONTH,
       tokensPerMonth: BASIC_TOKENS_PER_MONTH,
@@ -125,14 +130,14 @@ export const PLANS: Record<PlanId, PlanDef> = {
   },
   standard: {
     id: 'standard',
-    label: 'Standard',
-    priceMonthly: 19.9,
-    priceYearly: 218.9,
-    features: ['github_push', 'deploy', 'templates'],
+    label: 'Entreprise',
+    priceMonthly: 15_000,
+    priceYearly: 150_000,
+    features: ['github_push', 'deploy', 'templates', 'custom_domain', 'yengapay_payments'],
     limits: {
-      generationsPerMonth: 50,
+      generationsPerMonth: 60,
       generationsLifetime: null,
-      sandboxSecondsPerMonth: 500 * HOUR,
+      sandboxSecondsPerMonth: 150 * HOUR,
       maxProjects: null,
       projectsPerMonth: STANDARD_PROJECTS_PER_MONTH,
       tokensPerMonth: STANDARD_TOKENS_PER_MONTH,
@@ -140,14 +145,14 @@ export const PLANS: Record<PlanId, PlanDef> = {
   },
   pro: {
     id: 'pro',
-    label: 'Pro',
-    priceMonthly: 39.9,
-    priceYearly: 438.9,
-    features: ['github_push', 'db_integration', 'deploy', 'custom_domain', 'templates'],
+    label: 'Business',
+    priceMonthly: 35_000,
+    priceYearly: 350_000,
+    features: ['github_push', 'db_integration', 'deploy', 'custom_domain', 'templates', 'yengapay_payments'],
     limits: {
       generationsPerMonth: null,
       generationsLifetime: null,
-      sandboxSecondsPerMonth: 700 * HOUR,
+      sandboxSecondsPerMonth: 400 * HOUR,
       maxProjects: null,
       projectsPerMonth: PRO_PROJECTS_PER_MONTH,
       tokensPerMonth: PRO_TOKENS_PER_MONTH,
@@ -192,6 +197,10 @@ export interface ModelCostPerMTok {
 export const MODEL_COST_PER_MTOK_USD: Record<string, ModelCostPerMTok> = {
   'kimi-k2.5': { prompt: 0.6, completion: 2.5 },
   'qwen-max': { prompt: 1.6, completion: 6.4 },
+  // Local Afrikia inference has zero per-token API fee (electricity/compute tracked separately).
+  'nemotron-3.5-bolt-e4b': { prompt: 0, completion: 0 },
+  'qwen2.5-7b': { prompt: 0, completion: 0 },
+  'qwen3-vl-30b': { prompt: 0, completion: 0 },
 };
 
 /** Fallback rates for models missing from MODEL_COST_PER_MTOK_USD. */

@@ -6,18 +6,6 @@
  */
 
 import { backendApiUrl } from '@/lib/api/backendConfig';
-import { routing } from '@/i18n/routing';
-
-/**
- * Current locale derived from the URL path. The i18n routing uses
- * localePrefix: 'always', so the first path segment is the locale.
- */
-function localeFromPathname(pathname: string): string {
-  const segment = pathname.split('/')[1] ?? '';
-  return (routing.locales as readonly string[]).includes(segment)
-    ? segment
-    : routing.defaultLocale;
-}
 
 let refreshPromise: Promise<boolean> | null = null;
 let refreshFailedAt = 0;
@@ -29,6 +17,10 @@ const REFRESH_BACKOFF_MS = 60_000;
  */
 export function clearAuthToken(): void {
   // No client-side token storage to clear.
+}
+
+export function resetRefreshBackoff(): void {
+  refreshFailedAt = 0;
 }
 
 /**
@@ -58,16 +50,11 @@ export async function refreshAuthToken(): Promise<boolean> {
 
       if (!res.ok) {
         if (res.status === 401) {
-          // The refresh token is dead. Record the failure so we stop retrying
-          // on every request, and redirect to login (unless already there).
+          // Refresh token absent or expired. Back off to avoid hammering; never
+          // hard-redirect globally from a token helper — anonymous session probes
+          // (e.g. Studio inline login card) must be allowed to render. Each page
+          // decides its own login UX.
           refreshFailedAt = Date.now();
-          if (
-            typeof window !== 'undefined' &&
-            !window.location.pathname.includes('/login')
-          ) {
-            const locale = localeFromPathname(window.location.pathname);
-            window.location.href = `/${locale}/login?reason=session_expired`;
-          }
         }
         return false;
       }

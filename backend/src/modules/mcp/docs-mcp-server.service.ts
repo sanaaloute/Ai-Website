@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { env } from '@/config/env';
+import { YENGAPAY_GUIDE_MARKDOWN } from '@/lib/yengapay-docs';
 
 export interface DocsToolResult {
   content: Array<{ type: 'text'; text: string }>;
@@ -23,7 +24,6 @@ const SHORTCUT_LIBRARY_IDS: Record<string, string> = {
   zod: '/colinhacks/zod',
   react_hook_form: '/react-hook-form/react-hook-form',
   supabase_js: '/supabase/supabase-js',
-  stripe: '/stripe/stripe-js',
 };
 
 interface CacheEntry {
@@ -245,8 +245,8 @@ export class DocsMcpServerService {
     return this.shortcutDocs('supabase_js', args);
   }
 
-  async stripeDocs(args: { query: string; tokens?: number }): Promise<DocsToolResult> {
-    return this.shortcutDocs('stripe', args);
+  async yengapayDocs(_args: { query: string; tokens?: number }): Promise<DocsToolResult> {
+    return { content: [{ type: 'text', text: YENGAPAY_GUIDE_MARKDOWN }] };
   }
 }
 

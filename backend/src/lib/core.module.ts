@@ -2,7 +2,9 @@ import { Global, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SupabaseService } from './supabase.service';
 import { E2BService } from './e2b.service';
-import { PaddleService } from './paddle.service';
+import { YengaPayBillingService } from '@/modules/payments/yengapay-billing.service';
+import { YengaPayWebhookService } from '@/modules/payments/yengapay-webhook.service';
+import { SitePaymentsService } from '@/modules/payments/site-payments.service';
 import { AiGatewayService } from './ai-gateway.service';
 import { ProviderBreakerService } from './provider-breaker.service';
 import { StorageService } from './storage.service';
@@ -28,11 +30,69 @@ import { EntitlementsService } from '@/modules/billing/entitlements.service';
 import { MetricsService } from './metrics.service';
 import { MetricsController } from './metrics.controller';
 import { MetricsInterceptor } from './metrics.interceptor';
+import { LocalStorageController } from './storage.controller';
 
 @Global()
 @Module({
-  controllers: [MetricsController],
-  providers: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, MailService, PrismaService, EncryptionService, IntegrationTokenService, PlatformCredentialsService, AiPlatformConfigService, EntitlementsService, MetricsService, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }],
-  exports: [SupabaseService, E2BService, PaddleService, AiGatewayService, ProviderBreakerService, StorageService, GithubService, VercelService, OpenhostService, DeployService, UnsupportedDockerDeployRunner, CoolifyDeployRunner, OpenhostDeployRunner, RedisService, SandboxStateService, IdempotencyService, CookieService, MailService, PrismaService, EncryptionService, IntegrationTokenService, PlatformCredentialsService, AiPlatformConfigService, EntitlementsService, MetricsService],
+  controllers: [MetricsController, LocalStorageController],
+  providers: [
+    SupabaseService,
+    E2BService,
+    YengaPayBillingService,
+    YengaPayWebhookService,
+    SitePaymentsService,
+    AiGatewayService,
+    ProviderBreakerService,
+    StorageService,
+    GithubService,
+    VercelService,
+    OpenhostService,
+    DeployService,
+    UnsupportedDockerDeployRunner,
+    CoolifyDeployRunner,
+    OpenhostDeployRunner,
+    RedisService,
+    SandboxStateService,
+    IdempotencyService,
+    CookieService,
+    MailService,
+    PrismaService,
+    EncryptionService,
+    IntegrationTokenService,
+    PlatformCredentialsService,
+    AiPlatformConfigService,
+    EntitlementsService,
+    MetricsService,
+    { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor },
+  ],
+  exports: [
+    SupabaseService,
+    E2BService,
+    YengaPayBillingService,
+    YengaPayWebhookService,
+    SitePaymentsService,
+    AiGatewayService,
+    ProviderBreakerService,
+    StorageService,
+    GithubService,
+    VercelService,
+    OpenhostService,
+    DeployService,
+    UnsupportedDockerDeployRunner,
+    CoolifyDeployRunner,
+    OpenhostDeployRunner,
+    RedisService,
+    SandboxStateService,
+    IdempotencyService,
+    CookieService,
+    MailService,
+    PrismaService,
+    EncryptionService,
+    IntegrationTokenService,
+    PlatformCredentialsService,
+    AiPlatformConfigService,
+    EntitlementsService,
+    MetricsService,
+  ],
 })
 export class CoreModule {}

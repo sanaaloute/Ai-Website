@@ -1,6 +1,21 @@
 # Prisma Migrations
 
-This project uses [Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate) to manage the Supabase (Postgres) schema.
+This project uses [Prisma Migrate](https://www.prisma.io/docs/orm/prisma-migrate) to manage the PostgreSQL schema.
+
+## Local PostgreSQL
+
+From the repository root, run the one-command setup helper:
+
+```bash
+npm run setup:local --prefix backend
+```
+
+It starts PostgreSQL 16, local PostgREST 12 and Redis from `docker-compose.local-infra.yml`,
+runs `prisma migrate deploy` against local Postgres (passing both `DATABASE_URL` and
+`DIRECT_URL`), creates the local `auth.users` / `auth.local_sessions` compatibility
+tables plus PostgREST roles (`authenticator`, `service_role` with `BYPASSRLS`), and
+grants table/sequence privileges on all migrated tables. It never changes production
+Compose configuration or touches cloud Supabase.
 
 ## Environment variable
 

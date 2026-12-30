@@ -54,10 +54,10 @@ export default function PrivacyPage() {
       <section>
         <h2 className="text-lg font-semibold text-white">5. Third-Party Services</h2>
         <p className="mt-2 text-zinc-300">
-          We use third-party service providers to process payments (Paddle), host infrastructure, and analyze
-          usage. These providers have access to personal information only as needed to perform their
-          services and are contractually obligated to protect it. Paddle processes payment information as
-          our merchant of record.
+          We use third-party service providers to process payments (YengaPay Mobile Money for payments in XOF),
+          host infrastructure, and analyze usage. These providers have access to personal information only as
+          needed to perform their services and are contractually obligated to protect it. Payment credentials
+          and Mobile Money PIN confirmation are handled directly by YengaPay on its secure checkout page.
         </p>
       </section>
 
